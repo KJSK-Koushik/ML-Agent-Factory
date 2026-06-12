@@ -1,0 +1,283 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.panel {
+  @apply rounded-md border border-slate-200 bg-white p-5 shadow-sm;
+}
+
+.section-title {
+  @apply mb-4 flex items-center gap-2 text-sm font-semibold uppercase tracking-normal text-steel;
+}
+
+.field-label {
+  @apply mt-4 block text-sm font-medium text-ink;
+}
+
+.text-input {
+  @apply mt-2 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none ring-mint/20 transition focus:border-mint focus:ring-4;
+}
+
+.file-input {
+  @apply mt-2 w-full rounded-md border border-dashed border-slate-300 bg-cloud px-3 py-4 text-sm;
+}
+
+.primary-button,
+.secondary-button,
+.icon-button {
+  @apply inline-flex items-center justify-center gap-2 rounded-md border text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+.primary-button {
+  @apply mt-5 w-full border-mint bg-mint px-4 py-2.5 text-white hover:bg-teal-700;
+}
+
+.primary-button.compact {
+  @apply mt-2 w-auto px-4;
+}
+
+.secondary-button {
+  @apply border-slate-300 bg-white px-3 py-2 text-ink hover:bg-cloud;
+}
+
+.icon-button {
+  @apply h-10 w-10 border-slate-300 bg-white text-ink hover:bg-cloud;
+}
+
+.node-grid {
+  @apply grid gap-3 sm:grid-cols-2 xl:grid-cols-4;
+}
+
+.node {
+  @apply flex h-12 items-center gap-2 rounded-md border border-slate-200 bg-cloud px-3 text-sm text-steel;
+}
+
+.node small {
+  @apply ml-auto text-xs font-semibold text-amber;
+}
+
+.node.active {
+  @apply border-amber bg-amber/10 text-ink;
+}
+
+.node.done {
+  @apply border-mint bg-mint/10 text-ink;
+}
+
+.node.failed {
+  @apply border-coral bg-coral/10 text-ink;
+}
+
+.score-row {
+  @apply flex items-center justify-between rounded-md bg-cloud p-3;
+}
+
+.score-row strong {
+  @apply text-2xl text-mint;
+}
+
+.mini-bars {
+  @apply mt-4 space-y-2;
+}
+
+.mini-bars div {
+  @apply grid grid-cols-[120px_1fr] items-center gap-3 text-xs text-steel;
+}
+
+meter {
+  width: 100%;
+}
+
+.recommendations {
+  @apply mt-4 list-disc space-y-1 pl-5 text-sm text-steel;
+}
+
+.empty {
+  @apply text-sm text-steel;
+}
+
+.error-box {
+  @apply mt-4 rounded-md border border-coral bg-coral/10 p-3 text-sm text-coral;
+}
+
+.progress-console {
+  @apply rounded-md border border-slate-200 bg-white p-5 shadow-sm;
+}
+
+.progress-console.done {
+  @apply border-mint bg-mint/10;
+}
+
+.progress-console.failed {
+  @apply border-coral bg-coral/10;
+}
+
+.progress-header {
+  @apply flex items-start gap-3;
+}
+
+.progress-header strong {
+  @apply block text-base font-semibold text-ink;
+}
+
+.progress-header p {
+  @apply mt-1 text-sm text-steel;
+}
+
+.progress-bar {
+  @apply mt-4 h-3 overflow-hidden rounded-full bg-cloud;
+}
+
+.progress-bar span {
+  @apply block h-full rounded-full bg-mint transition-all duration-500;
+}
+
+.progress-stats {
+  @apply mt-3 grid gap-2 text-xs font-medium text-steel sm:grid-cols-2 xl:grid-cols-4;
+}
+
+.progress-stats span {
+  @apply rounded-md bg-cloud px-3 py-2;
+}
+
+.progress-note {
+  @apply mt-3 rounded-md border border-amber bg-amber/10 px-3 py-2 text-xs text-ink;
+}
+
+.epoch-panel {
+  @apply mt-4 rounded-md border border-slate-200 bg-cloud p-3;
+}
+
+.epoch-header {
+  @apply mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-normal text-steel;
+}
+
+.epoch-header strong {
+  @apply text-ink;
+}
+
+.epoch-bars {
+  @apply grid gap-1;
+}
+
+.epoch-bars span {
+  @apply h-4 rounded-sm border border-slate-300 bg-white transition;
+}
+
+.epoch-bars span.complete {
+  @apply border-mint bg-mint;
+}
+
+.epoch-bars span.active {
+  @apply border-amber bg-amber;
+}
+
+.epoch-bars span.pending {
+  @apply border-slate-300 bg-white;
+}
+
+.verdict {
+  @apply mb-3 inline-flex rounded-md px-3 py-1 text-sm font-semibold uppercase;
+}
+
+.verdict.pass {
+  @apply bg-mint/10 text-mint;
+}
+
+.verdict.fail {
+  @apply bg-coral/10 text-coral;
+}
+
+.metric-list {
+  @apply mt-4 grid grid-cols-2 gap-2;
+}
+
+.metric-list div {
+  @apply rounded-md bg-cloud p-3;
+}
+
+.metric-list dt {
+  @apply text-xs uppercase tracking-normal text-steel;
+}
+
+.metric-list dd {
+  @apply mt-1 text-lg font-semibold text-ink;
+}
+
+.button-row {
+  @apply mt-4 flex flex-wrap gap-2;
+}
+
+.chart-box h3,
+.cluster-list h3 {
+  @apply mb-3 text-sm font-semibold text-ink;
+}
+
+.cluster-card {
+  @apply mb-3 rounded-md border border-slate-200 p-3;
+}
+
+.cluster-card p {
+  @apply mt-1 text-sm text-steel;
+}
+
+.split {
+  @apply grid gap-5 lg:grid-cols-[320px_1fr];
+}
+
+.chat-log {
+  @apply h-72 overflow-y-auto rounded-md border border-slate-200 bg-cloud p-3;
+}
+
+.bubble {
+  @apply mb-2 max-w-[88%] rounded-md px-3 py-2 text-sm;
+}
+
+.bubble.user {
+  @apply ml-auto bg-mint text-white;
+}
+
+.bubble.assistant {
+  @apply bg-white text-ink;
+}
+
+.chat-input-row {
+  @apply mt-3 flex gap-2;
+}
+
+.chat-examples {
+  @apply mt-4 space-y-2;
+}
+
+.chat-examples span {
+  @apply block text-xs font-semibold uppercase tracking-normal text-steel;
+}
+
+.chat-examples button {
+  @apply mr-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs text-ink transition hover:bg-cloud disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+.table-wrap {
+  @apply overflow-x-auto;
+}
+
+table {
+  @apply w-full border-collapse text-sm;
+}
+
+th,
+td {
+  @apply border-b border-slate-200 px-3 py-2 text-left;
+}
+
+th {
+  @apply bg-cloud font-semibold text-steel;
+}

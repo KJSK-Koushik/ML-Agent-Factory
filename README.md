@@ -1,0 +1,91 @@
+# ML Factory
+
+Autonomous multi-agent ML pipeline:
+
+- Drop CSV files and describe the problem in plain English.
+- Agents clean data, engineer features, train models, evaluate quality, loop on structured feedback, save self-describing artifacts, and expose a grounded chatbot.
+- Services communicate over HTTP and stream pipeline progress with Server-Sent Events.
+
+## Repository layout
+
+```text
+ML-Agent-Factory/
+├── backend/                 # FastAPI services, agents, shared ML code, tests
+│   ├── ml_factory/           # Core Python package
+│   │   ├── agents/           # Data, feature, training, evaluation, NLP, chat logic
+│   │   ├── common/           # Schemas, settings, artifacts, registry, HTTP utilities
+│   │   └── orchestration/    # LangGraph runtime and SSE event flow
+│   ├── services/             # Independently restartable FastAPI entrypoints
+│   ├── scripts/              # Backend maintenance and benchmark scripts
+│   └── tests/                # Unit tests
+├── frontend/                 # React + Vite + Tailwind UI
+├── scripts/                  # Repo-level developer scripts
+├── docs/reports/             # Engineering and benchmark reports
+├── data/samples/             # Small local sample CSVs
+└── runtime/                  # Generated artifacts, logs, reports, SQLite, benchmarks
+```
+
+`runtime/` is intentionally generated local state. It contains trained `model.pkl` files, HTML reports, logs, benchmark output, and the experiment registry. Keep source code and docs outside `runtime/`.
+
+## Services
+
+| Service | Port |
+| --- | ---: |
+| Orchestrator | 8100 |
+| Data Processing Agent | 8101 |
+| Feature Engineering Agent | 8102 |
+| Supervised Training Agent | 8103 |
+| Unsupervised Training Agent | 8104 |
+| Evaluation Agent | 8105 |
+| NLP Agent | 8106 |
+| React UI | 3100 |
+
+## Local backend
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m pytest
+```
+
+Run agents in separate terminals:
+
+```powershell
+uvicorn services.orchestrator.main:app --host 0.0.0.0 --port 8100
+uvicorn services.data_processing.main:app --host 0.0.0.0 --port 8101
+uvicorn services.feature_engineering.main:app --host 0.0.0.0 --port 8102
+uvicorn services.supervised_training.main:app --host 0.0.0.0 --port 8103
+uvicorn services.unsupervised_training.main:app --host 0.0.0.0 --port 8104
+uvicorn services.evaluation.main:app --host 0.0.0.0 --port 8105
+uvicorn services.nlp.main:app --host 0.0.0.0 --port 8106
+```
+
+Or start everything at once from the repo root:
+
+```powershell
+.\scripts\start_ml_factory.ps1
+```
+
+If services are already running and you want to reload them after configuration changes:
+
+```powershell
+.\scripts\start_ml_factory.ps1 -Restart
+```
+
+## Local frontend
+
+```powershell
+cd frontend
+npm install
+npm run dev -- --host 0.0.0.0 --port 3100
+```
+
+## Reports
+
+Detailed project reports live in `docs/reports/`, including the full consolidated project report:
+
+```text
+docs/reports/ML_FACTORY_COMPLETE_PROJECT_REPORT.md
+```

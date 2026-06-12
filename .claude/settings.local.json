@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(Test-Path D:\\\\ML-Agent-Factory\\\\backend\\\\.venv; Test-Path D:\\\\ML-Agent-Factory\\\\.env; \\(Get-Command python\\).Source)",
+      "PowerShell(py *)",
+      "PowerShell(git *)"
+    ]
+  }
+}
