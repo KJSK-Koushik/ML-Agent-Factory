@@ -3,6 +3,16 @@
 Generated: 2026-05-12  
 Project root: `D:\ML-Agent-Factory`
 
+> **Historical snapshot.** This report describes the system as of 2026-05-12 and is kept as the build log. It predates several major changes — read `docs/ML_FACTORY_GUIDE.md` for the current end-to-end picture. Superseded points in this file:
+>
+> - **LLM integration is now OpenRouter**, not Anthropic. `ML_FACTORY_ANTHROPIC_API_KEY` no longer exists; the chatbot runs on a free-model fallback chain with retries and circuit breakers (`backend/ml_factory/llm/`, key: `ML_FACTORY_OPENROUTER_API_KEY`).
+> - **Live observability was added** (`backend/ml_factory/observability/`): real agent states, IAC correlation tracing, token accounting, SSE telemetry stream, and a UI dashboard.
+> - **An agent evaluation framework was added** (`backend/ml_factory/evaluation/`): every run is auto-scored on task completion, execution accuracy, semantic alignment (LLM-as-Judge), latency, and cost efficiency.
+> - `POST /runs` now **rejects duplicate in-progress submissions** with 409.
+> - The start script now **requires `backend\.venv`**; the stack is pinned to pandas 3.x / sklearn 1.9 (`requirements.lock.txt`).
+> - The test suite has grown from 6 to 38 tests.
+> - The other reports this file says it consolidates (engineering, performance, chatbot, progress/timeout) have been removed; this file is the surviving consolidation.
+
 ## 1. Executive Summary
 
 ML Factory is a local multi-agent AutoML system built from scratch. Its core promise is:
@@ -938,13 +948,7 @@ npm run dev -- --host 127.0.0.1 --port 3100
 
 ## 9. Report Index
 
-This single file consolidates:
-
-- `docs/reports/ENGINEERING_REPORT.md`
-- `docs/reports/PERFORMANCE_TUNING_REPORT.md`
-- `docs/reports/CHATBOT_DECISION_ASSISTANT_REPORT.md`
-- `docs/reports/PIPELINE_PROGRESS_AND_TIMEOUT_REPORT.md`
-- `runtime/benchmarks/DATASET_BENCHMARK_REPORT.md`
+This single file consolidates the former engineering, performance-tuning, chatbot, and progress/timeout reports (those standalone files have since been removed), plus the benchmark output regenerated at `runtime/benchmarks/DATASET_BENCHMARK_REPORT.md`.
 
 ## 10. Final Assessment
 

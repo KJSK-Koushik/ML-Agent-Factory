@@ -17,13 +17,16 @@ ML-Agent-Factory/
 │   ├── ml_factory/           # Core Python package
 │   │   ├── agents/           # Data, feature, training, evaluation, NLP, chat logic
 │   │   ├── common/           # Schemas, settings, artifacts, registry, HTTP utilities
+│   │   ├── llm/              # OpenRouter client, fallback chain, circuit breakers
+│   │   ├── observability/    # Agent states, telemetry store, SSE fanout
+│   │   ├── evaluation/       # Quality scoring: heuristics + LLM-as-Judge
 │   │   └── orchestration/    # LangGraph runtime and SSE event flow
 │   ├── services/             # Independently restartable FastAPI entrypoints
 │   ├── scripts/              # Backend maintenance and benchmark scripts
 │   └── tests/                # Unit tests
 ├── frontend/                 # React + Vite + Tailwind UI
 ├── scripts/                  # Repo-level developer scripts
-├── docs/reports/             # Engineering and benchmark reports
+├── docs/                     # End-to-end guide + historical build report
 ├── data/samples/             # Small local sample CSVs
 └── runtime/                  # Generated artifacts, logs, reports, SQLite, benchmarks
 ```
@@ -87,10 +90,8 @@ npm install
 npm run dev -- --host 0.0.0.0 --port 3100
 ```
 
-## Reports
+## Documentation
 
-Detailed project reports live in `docs/reports/`, including the full consolidated project report:
-
-```text
-docs/reports/ML_FACTORY_COMPLETE_PROJECT_REPORT.md
-```
+- `docs/ML_FACTORY_GUIDE.md` — the end-to-end guide: core concepts, full system architecture (Mermaid diagrams), folder-by-folder concept map, and a suggested code-reading path. Start here.
+- `docs/reports/ML_FACTORY_COMPLETE_PROJECT_REPORT.md` — historical build log (snapshot from 2026-05-12; predates the OpenRouter LLM layer, observability, and the evaluation framework).
+- `CLAUDE.md` — environment rules, commands, and architecture invariants for working on the codebase.
