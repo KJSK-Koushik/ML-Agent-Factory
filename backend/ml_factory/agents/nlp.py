@@ -9,7 +9,7 @@ from sklearn.decomposition import LatentDirichletAllocation
 from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, f1_score
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import LabelEncoder
@@ -59,19 +59,32 @@ class NLPAgent:
             "tfidf_logistic": Pipeline([("tfidf", TfidfVectorizer(max_features=30000, ngram_range=(1, 2))), ("clf", LogisticRegression(max_iter=1000, class_weight="balanced"))]),
             "tfidf_naive_bayes": Pipeline([("tfidf", TfidfVectorizer(max_features=30000)), ("clf", MultinomialNB())]),
         }
+        average = "binary" if len(np.unique(y)) == 2 else "weighted"
+        f1_scoring = "f1" if average == "binary" else "f1_weighted"
+        # Pick the candidate by CV on the training split so the holdout stays unseen
+        # until the final reported metrics; selecting on the holdout biases them upward.
+        train_counts = pd.Series(y_train).value_counts()
+        cv_splits = int(min(3, train_counts.min())) if len(train_counts) > 1 else 0
         scored = []
         for name, pipeline in candidates.items():
+            selection_score = None
+            if cv_splits >= 2:
+                folds = StratifiedKFold(n_splits=cv_splits, shuffle=True, random_state=42)
+                selection_score = float(np.mean(cross_val_score(pipeline, X_train, y_train, cv=folds, scoring=f1_scoring)))
             pipeline.fit(X_train, y_train)
             predictions = pipeline.predict(X_val)
-            average = "binary" if len(np.unique(y)) == 2 else "weighted"
+            holdout_f1 = float(f1_score(y_val, predictions, average=average, zero_division=0))
             scored.append(
                 {
                     "name": name,
                     "model": pipeline,
-                    "metrics": {"f1": float(f1_score(y_val, predictions, average=average, zero_division=0)), "accuracy": float(accuracy_score(y_val, predictions))},
+                    "selection_score": holdout_f1 if selection_score is None else selection_score,
+                    "metrics": {"f1": holdout_f1, "accuracy": float(accuracy_score(y_val, predictions))},
                 }
             )
-        best = max(scored, key=lambda item: item["metrics"]["f1"])
+            if selection_score is not None:
+                scored[-1]["metrics"]["cv_score"] = selection_score
+        best = max(scored, key=lambda item: item["selection_score"])
         artifact = ModelArtifact(
             run_id=run_id,
             problem_type=ProblemType.text_classification,

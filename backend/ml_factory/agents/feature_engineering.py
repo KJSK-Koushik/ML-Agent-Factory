@@ -9,6 +9,7 @@ import joblib
 import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder, StandardScaler
 
 from ml_factory.common.artifacts import ArtifactStore
@@ -185,8 +186,16 @@ class FeatureEngineeringAgent:
         else:
             X = df
             y = None
+        # Fit the preprocessor (target encoder, scaler, interaction/correlation selection)
+        # only on the training rows: the held-out rows must stay unseen end to end or the
+        # trainer's validation metrics are optimistically biased.
+        validation_positions = self._validation_positions(y, problem_type) if y is not None else None
         preprocessor = MLPreprocessor()
-        preprocessor.fit(X, y)
+        if validation_positions is not None:
+            train_positions = np.setdiff1d(np.arange(len(X)), validation_positions)
+            preprocessor.fit(X.iloc[train_positions], y.iloc[train_positions])
+        else:
+            preprocessor.fit(X, y)
         X_transformed = preprocessor.transform(X)
         features_path = self.store.save_dataframe(run_id, "features.parquet", X_transformed)
         target_path = self.store.save_dataframe(run_id, "target.parquet", pd.DataFrame({"target": y})) if y is not None else None
@@ -197,6 +206,7 @@ class FeatureEngineeringAgent:
             "feature_names": preprocessor.feature_names_,
             "training_statistics": to_jsonable(preprocessor.training_statistics_),
             "dropped_features": list(preprocessor.near_zero_) + list(preprocessor.correlated_drop_),
+            "validation_positions": validation_positions.tolist() if validation_positions is not None else None,
         }
         metadata_path = self.store.path_for(run_id, "feature_metadata.json")
         metadata_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
@@ -211,3 +221,14 @@ class FeatureEngineeringAgent:
             training_statistics=metadata["training_statistics"],
             dropped_features=metadata["dropped_features"],
         )
+
+    def _validation_positions(self, y: pd.Series, problem_type: ProblemType) -> np.ndarray | None:
+        if len(y) < 10:
+            return None
+        stratify = None
+        if problem_type in {ProblemType.binary_classification, ProblemType.multiclass_classification}:
+            counts = y.astype(str).value_counts()
+            if len(counts) > 1 and counts.min() >= 2:
+                stratify = y.astype(str)
+        _, validation_positions = train_test_split(np.arange(len(y)), test_size=0.2, random_state=42, stratify=stratify)
+        return np.sort(validation_positions)

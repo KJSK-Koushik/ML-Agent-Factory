@@ -34,7 +34,10 @@ class UnsupervisedTrainingAgent:
         preprocessor = joblib.load(metadata["preprocessor_path"])
         transformed, pca = self._maybe_pca(X)
         candidates = self._candidate_clusterings(transformed)
-        best = max(candidates, key=lambda item: item["silhouette"])
+        # Weight silhouette by coverage: DBSCAN's silhouette excludes noise points, so an
+        # unpenalized comparison rewards models that discard most rows as noise. Negative
+        # scores are left unweighted (shrinking them would reward low coverage instead).
+        best = max(candidates, key=lambda item: item["silhouette"] * item["coverage"] if item["silhouette"] > 0 else item["silhouette"])
         profiles = self._profiles(X, best["labels"])
         model_bundle = {"algorithm": best["name"], "model": best["model"], "pca": pca, "labels": best["labels"]}
         artifact = ModelArtifact(
@@ -46,7 +49,11 @@ class UnsupervisedTrainingAgent:
             feature_names=X.columns.tolist(),
             target_column=None,
             training_statistics=metadata.get("training_statistics", {}),
-            metrics={"silhouette": float(best["silhouette"]), "cluster_count": float(len(np.unique(best["labels"])))},
+            metrics={
+                "silhouette": float(best["silhouette"]),
+                "cluster_count": float(len(np.unique(best["labels"]))),
+                "noise_fraction": float(1.0 - best["coverage"]),
+            },
             dataset_hash=dataset_hash,
             hyperparameters=best["params"],
             cluster_profiles=[profile.model_dump() for profile in profiles],
@@ -76,18 +83,23 @@ class UnsupervisedTrainingAgent:
         for k in range(2, min(10, len(X) - 1) + 1):
             model = KMeans(n_clusters=k, n_init="auto", random_state=42)
             labels = model.fit_predict(X)
-            candidates.append({"name": "kmeans", "model": model, "labels": labels, "silhouette": self._silhouette(X, labels), "params": {"k": k}})
+            candidates.append(
+                {"name": "kmeans", "model": model, "labels": labels, "silhouette": self._silhouette(X, labels), "coverage": 1.0, "params": {"k": k}}
+            )
         for eps in np.linspace(0.3, 2.5, 8):
             model = DBSCAN(eps=float(eps), min_samples=5)
             labels = model.fit_predict(X)
             score = self._silhouette(X, labels)
             if score > -1:
-                candidates.append({"name": "dbscan", "model": model, "labels": labels, "silhouette": score, "params": {"eps": float(eps)}})
+                coverage = float((labels != -1).mean())
+                candidates.append(
+                    {"name": "dbscan", "model": model, "labels": labels, "silhouette": score, "coverage": coverage, "params": {"eps": float(eps)}}
+                )
         for k in range(2, min(7, len(X) - 1) + 1):
             model = AgglomerativeClustering(n_clusters=k)
             labels = model.fit_predict(X)
             candidates.append(
-                {"name": "agglomerative", "model": model, "labels": labels, "silhouette": self._silhouette(X, labels), "params": {"k": k}}
+                {"name": "agglomerative", "model": model, "labels": labels, "silhouette": self._silhouette(X, labels), "coverage": 1.0, "params": {"k": k}}
             )
         return candidates
 

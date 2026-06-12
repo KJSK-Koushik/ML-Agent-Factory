@@ -13,7 +13,7 @@ from imblearn.over_sampling import SMOTE
 from sklearn.ensemble import GradientBoostingClassifier, GradientBoostingRegressor, RandomForestClassifier, RandomForestRegressor
 from sklearn.linear_model import Lasso, LogisticRegression, Ridge
 from sklearn.metrics import accuracy_score, f1_score, mean_absolute_error, mean_squared_error, r2_score, roc_auc_score
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import KFold, StratifiedKFold, train_test_split
 from sklearn.preprocessing import LabelEncoder
 
 from ml_factory.common.artifacts import ArtifactStore, ModelArtifact
@@ -71,21 +71,29 @@ class SupervisedTrainingAgent:
 
         is_classification = problem_type in CLASSIFICATION_TYPES
         y, label_mapping = self._prepare_target(y_raw, is_classification)
-        stratify = y if is_classification and pd.Series(y).nunique() > 1 and pd.Series(y).value_counts().min() >= 2 else None
-        X_train, X_val, y_train, y_val = train_test_split(X, y, test_size=0.2, random_state=42, stratify=stratify)
+        X_train, X_val, y_train, y_val = self._holdout_split(X, y, metadata, is_classification)
+
+        # SMOTE may only see training rows; resampling happens per CV fold inside
+        # _optimize_model so synthetic points never leak into a fold's validation part.
         if is_classification:
-            X_train, y_train = self._apply_smote_if_safe(X_train, pd.Series(y_train), feedback)
+            def resample(X_part: pd.DataFrame, y_part: np.ndarray) -> tuple[pd.DataFrame, np.ndarray]:
+                X_res, y_res = self._apply_smote_if_safe(X_part, pd.Series(y_part), feedback)
+                return X_res, np.asarray(y_res)
+        else:
+            def resample(X_part: pd.DataFrame, y_part: np.ndarray) -> tuple[pd.DataFrame, np.ndarray]:
+                return X_part, y_part
 
         model_factories = self._model_factories(problem_type, feedback)
         candidates: list[dict[str, Any]] = []
         trials_per_model = max(1, self.hpo_trials // max(1, len(model_factories)))
         for name, factory in model_factories.items():
             try:
-                best_model, params = self._optimize_model(factory, X_train, y_train, X_val, y_val, is_classification, trials_per_model)
+                best_model, params, cv_score = self._optimize_model(factory, X_train, y_train, is_classification, trials_per_model, resample)
             except Exception as exc:
                 logger.warning("model_family_failed", extra={"mlf_model_family": name, "mlf_error": str(exc)})
                 continue
             metrics = self._score(best_model, X_train, y_train, X_val, y_val, is_classification)
+            metrics["cv_score"] = cv_score
             diagnostics = {
                 "overfit": metrics["train_score"] - metrics["validation_score"] > 0.12,
                 "underfit": metrics["train_score"] < 0.40,
@@ -96,7 +104,10 @@ class SupervisedTrainingAgent:
         if not candidates:
             raise RuntimeError("All supervised model families failed during training")
         viable = [candidate for candidate in candidates if not candidate["diagnostics"]["overfit"]]
-        best = max(viable or candidates, key=lambda item: item["metrics"]["validation_score"])
+        # Select the family by its cross-validated score, not the holdout score:
+        # picking the holdout winner would reuse the holdout for selection and bias
+        # the reported metrics upward again.
+        best = max(viable or candidates, key=lambda item: item["metrics"]["cv_score"])
         model = best["model"]
         importances = self._feature_importances(model, X.columns.tolist())
         shap_explainer, shap_background = self._build_shap(model, X_train)
@@ -234,28 +245,61 @@ class SupervisedTrainingAgent:
             )
         return factories
 
+    def _holdout_split(
+        self, X: pd.DataFrame, y: np.ndarray, metadata: dict[str, Any], is_classification: bool
+    ) -> tuple[pd.DataFrame, pd.DataFrame, np.ndarray, np.ndarray]:
+        # Prefer the split published by feature engineering: the preprocessor was fit
+        # without those rows, so they are a genuinely unseen holdout. Fall back to a
+        # local split for metadata produced before validation_positions existed.
+        validation_positions = metadata.get("validation_positions")
+        if validation_positions:
+            validation_positions = np.asarray(validation_positions, dtype=int)
+            train_positions = np.setdiff1d(np.arange(len(X)), validation_positions)
+            return X.iloc[train_positions], X.iloc[validation_positions], y[train_positions], y[validation_positions]
+        stratify = y if is_classification and pd.Series(y).nunique() > 1 and pd.Series(y).value_counts().min() >= 2 else None
+        return train_test_split(X, y, test_size=0.2, random_state=42, stratify=stratify)
+
+    def _cv_splits(self, X: pd.DataFrame, y: np.ndarray, is_classification: bool) -> list[tuple[np.ndarray, np.ndarray]]:
+        max_splits = 5 if len(X) >= 500 else 3
+        if is_classification:
+            class_counts = pd.Series(y).value_counts()
+            n_splits = int(min(max_splits, class_counts.min()))
+            if n_splits >= 2:
+                return list(StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=42).split(X, y))
+        n_splits = max(2, min(max_splits, len(X) // 2))
+        return list(KFold(n_splits=n_splits, shuffle=True, random_state=42).split(X))
+
     def _optimize_model(
         self,
         factory: Callable[[optuna.Trial], Any],
         X_train: pd.DataFrame,
-        y_train: pd.Series | np.ndarray,
-        X_val: pd.DataFrame,
-        y_val: pd.Series | np.ndarray,
+        y_train: np.ndarray,
         is_classification: bool,
         n_trials: int,
-    ) -> tuple[Any, dict[str, Any]]:
+        resample: Callable[[pd.DataFrame, np.ndarray], tuple[pd.DataFrame, np.ndarray]],
+    ) -> tuple[Any, dict[str, Any], float]:
+        # Hyperparameters are scored by inner CV on the training data only. Scoring
+        # them on the final holdout would let the search overfit the holdout and
+        # report perfect-looking validation metrics (observed as 1.0 on small data).
+        splits = self._cv_splits(X_train, y_train, is_classification)
+
         def objective(trial: optuna.Trial) -> float:
-            model = factory(trial)
-            model.fit(X_train, y_train)
-            return self._primary_score(model, X_val, y_val, is_classification)
+            fold_scores = []
+            for fold_train, fold_val in splits:
+                X_fit, y_fit = resample(X_train.iloc[fold_train], y_train[fold_train])
+                model = factory(trial)
+                model.fit(X_fit, y_fit)
+                fold_scores.append(self._primary_score(model, X_train.iloc[fold_val], y_train[fold_val], is_classification))
+            return float(np.mean(fold_scores))
 
         study = optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=42))
         study.optimize(objective, n_trials=n_trials, show_progress_bar=False, catch=(Exception,))
         if study.best_trial.value is None:
             raise RuntimeError("No successful Optuna trials")
         best_model = factory(study.best_trial)
-        best_model.fit(X_train, y_train)
-        return best_model, study.best_params
+        X_fit, y_fit = resample(X_train, y_train)
+        best_model.fit(X_fit, y_fit)
+        return best_model, study.best_params, float(study.best_trial.value)
 
     def _primary_score(self, model: Any, X: pd.DataFrame, y: pd.Series | np.ndarray, is_classification: bool) -> float:
         predictions = model.predict(X)
