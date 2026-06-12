@@ -18,6 +18,7 @@ from ml_factory.common.config import get_settings
 from ml_factory.common.logging import configure_logging
 from ml_factory.common.registry import ExperimentRegistry
 from ml_factory.common.schemas import ChatRequest, PredictRequest, ServiceHealth
+from ml_factory.observability import get_telemetry
 from ml_factory.orchestration.runtime import EventBus, PipelineOrchestrator
 
 logger = configure_logging("orchestrator")
@@ -39,6 +40,7 @@ async def startup() -> None:
     app.state.registry = ExperimentRegistry(settings.registry_path)
     app.state.orchestrator = PipelineOrchestrator(event_bus=app.state.event_bus, store=app.state.store, registry=app.state.registry)
     app.state.chatbot = ArtifactChatbot(store=app.state.store, registry=app.state.registry)
+    get_telemetry().bind_loop()
 
 
 @app.get("/health", response_model=ServiceHealth)
@@ -146,6 +148,28 @@ async def chat(request: ChatRequest) -> StreamingResponse:
         yield "event: done\ndata: {}\n\n"
 
     return StreamingResponse(generator(), media_type="text/event-stream")
+
+
+@app.get("/telemetry/stream")
+async def telemetry_stream(run_id: str | None = None, replay: int = 100) -> StreamingResponse:
+    async def generator():
+        try:
+            async for event in get_telemetry().subscribe(run_id=run_id, replay=replay):
+                yield f"data: {event.model_dump_json()}\n\n"
+        except asyncio.CancelledError:
+            return
+
+    return StreamingResponse(generator(), media_type="text/event-stream")
+
+
+@app.get("/telemetry/agents")
+async def telemetry_agents() -> list[dict[str, Any]]:
+    return get_telemetry().store.agent_snapshot()
+
+
+@app.get("/telemetry/runs/{run_id}")
+async def telemetry_run(run_id: str, after_id: int = 0) -> list[dict[str, Any]]:
+    return [event.model_dump(mode="json") for event in get_telemetry().store.events_for_run(run_id, after_id=after_id)]
 
 
 @app.get("/explain/{run_id}")

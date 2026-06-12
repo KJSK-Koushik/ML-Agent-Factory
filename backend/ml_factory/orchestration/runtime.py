@@ -20,6 +20,19 @@ from ml_factory.common.problem_classifier import ProblemClassifier
 from ml_factory.common.registry import ExperimentRegistry
 from ml_factory.common.schemas import EvaluationResponse, PipelineEvent, PipelineResult, ProblemClassification, ProblemType, Verdict
 from ml_factory.common.utils import safe_read_csv
+from ml_factory.observability import AgentState, get_telemetry
+
+# Which factory agent executes each pipeline node, for state telemetry.
+NODE_AGENT: dict[str, str] = {
+    "classify": "orchestrator",
+    "data_processing": "data_processing",
+    "feature_engineering": "feature_engineering",
+    "train_supervised": "supervised_training",
+    "train_unsupervised": "unsupervised_training",
+    "nlp_processing": "nlp",
+    "evaluate": "evaluation",
+    "finalize": "orchestrator",
+}
 
 
 NODE_PROGRESS_META: dict[str, dict[str, Any]] = {
@@ -128,7 +141,7 @@ class PipelineOrchestrator:
     ) -> None:
         self.settings = get_settings()
         self.event_bus = event_bus
-        self.client = client or AsyncRetryClient(timeout=900.0)
+        self.client = client or AsyncRetryClient(timeout=900.0, source="orchestrator")
         self.store = store or ArtifactStore()
         self.registry = registry or ExperimentRegistry()
         self.classifier = ProblemClassifier()
@@ -154,10 +167,12 @@ class PipelineOrchestrator:
             "rework_attempt": 0,
             "feedback": {},
         }
+        get_telemetry().set_state("orchestrator", AgentState.planning, run_id=run_id, activity="Classifying the problem and planning the pipeline")
         try:
             final_state = await self.graph.ainvoke(state)
             result = PipelineResult(**final_state["result"])
             self.event_bus.set_result(result)
+            get_telemetry().set_state("orchestrator", AgentState.success, run_id=run_id, activity=f"Run finished: {result.verdict.value}")
             await self._emit(run_id, "verdict", "finalize", result.model_dump(mode="json"))
             return result
         except Exception as exc:
@@ -169,6 +184,7 @@ class PipelineOrchestrator:
                 problem_type=problem_type,
                 message=f"Pipeline stopped before completion: {exc}",
             )
+            get_telemetry().set_state("orchestrator", AgentState.failed, run_id=run_id, activity=str(exc)[:300])
             self.event_bus.set_result(result)
             await self._emit(run_id, "verdict", "finalize", result.model_dump(mode="json"))
             return result
@@ -311,16 +327,28 @@ class PipelineOrchestrator:
             "quality_report": state["data"]["quality_report"],
             "rework_attempt": state.get("rework_attempt", 0),
         }
+        trainer_node = self._training_node(state)
+        self._track_node(state["run_id"], trainer_node, AgentState.awaiting_peer_review, activity="Waiting for the evaluation agent's verdict on the trained model")
         evaluation = await self._run_with_progress(
             state["run_id"],
             "evaluate",
             lambda: self.client.post_json(f"{self.settings.evaluation_url}/evaluate", payload),
         )
         if evaluation["verdict"] == Verdict.failed.value:
+            self._track_node(state["run_id"], trainer_node, AgentState.retrying, activity=f"Rework attempt {state.get('rework_attempt', 0) + 1}: {evaluation['message']}")
             await self._emit(state["run_id"], "rework_triggered", "evaluate", evaluation)
             return {"evaluation": evaluation, "feedback": evaluation["feedback"], "rework_attempt": state.get("rework_attempt", 0) + 1}
+        self._track_node(state["run_id"], trainer_node, AgentState.success, activity=f"Peer review passed: {evaluation['message']}")
         await self._emit(state["run_id"], "node_completed", "evaluate", evaluation)
         return {"evaluation": evaluation}
+
+    def _training_node(self, state: PipelineState) -> str:
+        problem_type = ProblemType(state["classification"]["problem_type"])
+        if problem_type == ProblemType.clustering:
+            return "train_unsupervised"
+        if problem_type in {ProblemType.text_classification, ProblemType.topic_modeling}:
+            return "nlp_processing"
+        return "train_supervised"
 
     async def _finalize(self, state: PipelineState) -> PipelineState:
         await self._emit_started(state["run_id"], "finalize")
@@ -370,8 +398,21 @@ class PipelineOrchestrator:
 
     async def _emit_started(self, run_id: str, node: str, overrides: dict[str, Any] | None = None) -> dict[str, Any]:
         payload = self._progress_payload(node, started_at=time.monotonic(), overrides=overrides or {})
+        self._track_node(run_id, node, AgentState.executing_tool)
         await self._emit(run_id, "node_started", node, payload)
         return payload
+
+    def _track_node(self, run_id: str, node: str, state: AgentState, activity: str | None = None) -> None:
+        agent = NODE_AGENT.get(node, node)
+        meta = NODE_PROGRESS_META.get(node, {})
+        get_telemetry().set_state(
+            agent,
+            state,
+            run_id=run_id,
+            activity=activity or str(meta.get("status_message", node)),
+            node=node,
+            phase_label=meta.get("phase_label"),
+        )
 
     async def _run_with_progress(
         self,
@@ -382,14 +423,21 @@ class PipelineOrchestrator:
     ) -> dict[str, Any]:
         overrides = overrides or {}
         started_at = time.monotonic()
+        self._track_node(run_id, node, AgentState.executing_tool)
         await self._emit(run_id, "node_started", node, self._progress_payload(node, started_at, overrides))
         task = asyncio.create_task(operation())
-        while not task.done():
-            await asyncio.sleep(2.0)
-            if task.done():
-                break
-            await self._emit(run_id, "node_progress", node, self._progress_payload(node, started_at, overrides))
-        return await task
+        try:
+            while not task.done():
+                await asyncio.sleep(2.0)
+                if task.done():
+                    break
+                await self._emit(run_id, "node_progress", node, self._progress_payload(node, started_at, overrides))
+            result = await task
+        except Exception as exc:
+            self._track_node(run_id, node, AgentState.failed, activity=str(exc)[:300])
+            raise
+        self._track_node(run_id, node, AgentState.success, activity=f"Completed in {time.monotonic() - started_at:.1f}s")
+        return result
 
     def _progress_payload(self, node: str, started_at: float, overrides: dict[str, Any] | None = None) -> dict[str, Any]:
         meta = {**NODE_PROGRESS_META.get(node, {}), **(overrides or {})}

@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import json
-from typing import Any, AsyncGenerator
+from typing import Any, AsyncGenerator, Callable
 
 import httpx
 
 from ml_factory.llm.base import LLMMessage, LLMPermanentError, LLMRetryableError
 
 RETRYABLE_STATUS = {408, 409, 425, 429, 500, 502, 503, 504}
+
+UsageHook = Callable[[str, dict[str, Any]], None]
 
 
 class OpenRouterClient:
@@ -20,11 +22,20 @@ class OpenRouterClient:
         timeout_seconds: float = 90.0,
         connect_timeout_seconds: float = 10.0,
         transport: httpx.AsyncBaseTransport | None = None,
+        usage_hook: UsageHook | None = None,
     ) -> None:
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
         self.timeout = httpx.Timeout(timeout_seconds, connect=connect_timeout_seconds)
         self._transport = transport
+        self.usage_hook = usage_hook
+
+    def _report_usage(self, model: str, usage: dict[str, Any] | None) -> None:
+        if usage and self.usage_hook is not None:
+            try:
+                self.usage_hook(model, usage)
+            except Exception:
+                pass  # usage accounting must never break a response
 
     def _headers(self) -> dict[str, str]:
         return {
@@ -52,6 +63,7 @@ class OpenRouterClient:
             "max_tokens": max_tokens,
             "temperature": temperature,
             "stream": stream,
+            "usage": {"include": True},
         }
 
     @staticmethod
@@ -88,6 +100,7 @@ class OpenRouterClient:
                         # OpenRouter reports mid-stream provider failures as error events.
                         if event.get("error"):
                             raise LLMRetryableError(str(event["error"])[:300])
+                        self._report_usage(model, event.get("usage"))
                         choices = event.get("choices") or []
                         if not choices:
                             continue
@@ -116,6 +129,7 @@ class OpenRouterClient:
         data = response.json()
         if data.get("error"):
             raise LLMRetryableError(str(data["error"])[:300])
+        self._report_usage(model, data.get("usage"))
         choices = data.get("choices") or []
         if not choices:
             raise LLMRetryableError("response contained no choices")

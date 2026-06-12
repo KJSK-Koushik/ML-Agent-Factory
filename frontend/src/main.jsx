@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Activity, Bot, CheckCircle2, Clock3, Database, Download, GitBranch, MessageSquare, Play, TimerReset, UploadCloud, XCircle } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import ObservabilityDashboard from "./components/ObservabilityDashboard.jsx";
 import "./styles.css";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:8100";
@@ -171,6 +172,7 @@ function App() {
 
         <section className="space-y-5">
           <ProgressConsole event={activeProgressEvent} result={result} />
+          <ObservabilityDashboard api={API} runId={runId} />
           <PipelineGraph latestByNode={latestByNode} />
           <div className="grid gap-5 xl:grid-cols-2">
             <QualityCard report={qualityEvent?.payload?.quality_report} />

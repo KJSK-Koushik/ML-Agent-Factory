@@ -9,7 +9,9 @@
       "PowerShell(D:\\\\ML-Agent-Factory\\\\scripts\\\\start_ml_factory.ps1 -Restart)",
       "PowerShell(curl.exe -s -X POST http://localhost:8100/runs -F \"problem_statement=Predict which customers will churn\" -F \"files=@D:\\\\ML-Agent-Factory\\\\data\\\\samples\\\\tmp_progress_churn.csv\")",
       "PowerShell(curl.exe -s -N -X POST http://localhost:8100/chat -H \"Content-Type: application/json\" -d $body --max-time 120)",
-      "PowerShell($body = '{\"run_id\":\"78aba5a411e444adb9a4bf412223a749\",\"message\":\"Explain in plain words whether this churn model is trustworthy enough for a retention campaign.\",\"history\":[]}')"
+      "PowerShell($body = '{\"run_id\":\"78aba5a411e444adb9a4bf412223a749\",\"message\":\"Explain in plain words whether this churn model is trustworthy enough for a retention campaign.\",\"history\":[]}')",
+      "PowerShell($page = Invoke-WebRequest \"http://localhost:3100/\" -UseBasicParsing -TimeoutSec 10; \"frontend HTTP $\\($page.StatusCode\\)\"; try { $mod = Invoke-WebRequest \"http://localhost:3100/src/components/ObservabilityDashboard.jsx\" -UseBasicParsing -TimeoutSec 10; \"dashboard module HTTP $\\($mod.StatusCode\\), $\\($mod.RawContentLength\\) bytes\" } catch { \"dashboard module FAILED: $\\($_.Exception.Message\\)\" })",
+      "PowerShell(& D:\\\\ML-Agent-Factory\\\\backend\\\\.venv\\\\Scripts\\\\python.exe D:\\\\ML-Agent-Factory\\\\backend\\\\scripts\\\\_check_usage_tmp.py)"
     ]
   }
 }
