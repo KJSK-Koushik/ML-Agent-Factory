@@ -166,6 +166,12 @@ class PredictRequest(BaseModel):
     feature_dict: dict[str, Any]
 
 
+class ChatTurnEvalRequest(BaseModel):
+    run_id: str
+    question: str
+    answer: str
+
+
 class PredictResponse(BaseModel):
     prediction: Any
     confidence: float | None = None

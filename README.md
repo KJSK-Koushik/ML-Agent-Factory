@@ -5,6 +5,9 @@ Autonomous multi-agent ML pipeline:
 - Drop CSV files and describe the problem in plain English.
 - Agents clean data, engineer features, train models, evaluate quality, loop on structured feedback, save self-describing artifacts, and expose a grounded chatbot.
 - Services communicate over HTTP and stream pipeline progress with Server-Sent Events.
+- The chatbot's language layer runs on OpenRouter with a free-model fallback chain, retries with exponential backoff, and per-model circuit breakers (`backend/ml_factory/llm/`). Configure `ML_FACTORY_OPENROUTER_API_KEY` in `.env` (see `.env.example`).
+- Live observability (`backend/ml_factory/observability/`): every agent reports its state (`IDLE`, `PLANNING`, `EXECUTING_TOOL`, `AWAITING_PEER_REVIEW`, `RETRYING`, `SUCCESS`, `FAILED`), inter-agent calls are traced with correlation ids, and the UI renders a live dashboard from `GET /telemetry/stream`.
+- Automated quality scoring (`backend/ml_factory/evaluation/`): every run is scored 0-1 on task completion, execution accuracy, semantic alignment (LLM-as-Judge over OpenRouter), latency, and cost efficiency; chat answers can be judged via `POST /evaluations/chat`.
 
 ## Repository layout
 
@@ -44,11 +47,13 @@ ML-Agent-Factory/
 
 ```powershell
 cd backend
-python -m venv .venv
+py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements.txt   # or requirements.lock.txt for the pinned, verified set
 python -m pytest
 ```
+
+`scripts\start_ml_factory.ps1` requires `backend\.venv` and refuses to fall back to whatever `python` is on PATH.
 
 Run agents in separate terminals:
 

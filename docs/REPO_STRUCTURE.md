@@ -20,6 +20,9 @@ backend/
 ├── ml_factory/
 │   ├── agents/             # ML/data/chat agent implementations
 │   ├── common/             # Pydantic schemas, config, artifacts, registry, logging, HTTP retry
+│   ├── llm/                # OpenRouter client, model fallback chain, circuit breaker
+│   ├── observability/      # Agent state machine, telemetry store, live event fanout
+│   ├── evaluation/         # Quality scoring: heuristics + LLM-as-Judge + eval store
 │   └── orchestration/      # Pipeline state machine and SSE progress runtime
 ├── services/               # FastAPI app entrypoints per microservice
 ├── scripts/                # Backend utilities such as dataset benchmarks

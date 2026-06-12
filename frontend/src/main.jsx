@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Activity, Bot, CheckCircle2, Clock3, Database, Download, GitBranch, MessageSquare, Play, TimerReset, UploadCloud, XCircle } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import ObservabilityDashboard from "./components/ObservabilityDashboard.jsx";
+import EvaluationCard from "./components/EvaluationCard.jsx";
 import "./styles.css";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:8100";
@@ -178,6 +179,7 @@ function App() {
             <QualityCard report={qualityEvent?.payload?.quality_report} />
             <ResultCard result={result} evaluation={evaluationEvent?.payload} runId={runId} error={error} />
           </div>
+          <EvaluationCard api={API} runId={runId} result={result} />
           <Dashboard importances={importances} clusters={clusterProfiles} />
           <ChatPanel runId={runId} messages={chatMessages} input={chatInput} setInput={setChatInput} send={sendChat} result={result} />
           <RegistryTable rows={registry} />

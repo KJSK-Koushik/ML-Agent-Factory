@@ -17,7 +17,8 @@ from ml_factory.common.artifacts import ArtifactStore
 from ml_factory.common.config import get_settings
 from ml_factory.common.logging import configure_logging
 from ml_factory.common.registry import ExperimentRegistry
-from ml_factory.common.schemas import ChatRequest, PredictRequest, ServiceHealth
+from ml_factory.common.schemas import ChatRequest, ChatTurnEvalRequest, PredictRequest, ServiceHealth
+from ml_factory.evaluation import AgentEvaluator
 from ml_factory.observability import get_telemetry
 from ml_factory.orchestration.runtime import EventBus, PipelineOrchestrator
 
@@ -40,6 +41,7 @@ async def startup() -> None:
     app.state.registry = ExperimentRegistry(settings.registry_path)
     app.state.orchestrator = PipelineOrchestrator(event_bus=app.state.event_bus, store=app.state.store, registry=app.state.registry)
     app.state.chatbot = ArtifactChatbot(store=app.state.store, registry=app.state.registry)
+    app.state.evaluator = AgentEvaluator()
     get_telemetry().bind_loop()
 
 
@@ -66,7 +68,22 @@ async def create_run(
             shutil.copyfileobj(upload.file, handle)
         saved_paths.append(destination)
     dataset_path = await orchestrator.save_uploads(run_id, saved_paths)
-    background_tasks.add_task(orchestrator.run, run_id, dataset_path, problem_statement, target_column)
+
+    async def run_then_evaluate() -> None:
+        result = await orchestrator.run(run_id, dataset_path, problem_statement, target_column)
+        try:
+            await app.state.evaluator.evaluate_run(
+                run_id,
+                problem_statement,
+                result.verdict.value,
+                result.message,
+                metrics=result.metrics,
+                problem_type=result.problem_type.value,
+            )
+        except Exception:
+            logger.exception("post-run evaluation failed for %s", run_id)
+
+    background_tasks.add_task(run_then_evaluate)
     return {"run_id": run_id, "status": "started"}
 
 
@@ -148,6 +165,27 @@ async def chat(request: ChatRequest) -> StreamingResponse:
         yield "event: done\ndata: {}\n\n"
 
     return StreamingResponse(generator(), media_type="text/event-stream")
+
+
+@app.get("/evaluations")
+async def evaluations(limit: int = 50) -> list[dict[str, Any]]:
+    return [record.model_dump(mode="json") for record in app.state.evaluator.store.recent(limit)]
+
+
+@app.get("/evaluations/{run_id}")
+async def evaluations_for_run(run_id: str) -> list[dict[str, Any]]:
+    return [record.model_dump(mode="json") for record in app.state.evaluator.store.for_run(run_id)]
+
+
+@app.post("/evaluations/chat")
+async def evaluate_chat_turn(request: ChatTurnEvalRequest) -> dict[str, Any]:
+    try:
+        artifact = await asyncio.to_thread(app.state.chatbot.load, request.run_id)
+        context_summary = json.dumps(app.state.chatbot._compact_context(artifact))[:4000]
+    except Exception:
+        context_summary = ""
+    record = await app.state.evaluator.evaluate_chat_turn(request.run_id, request.question, request.answer, context_summary)
+    return record.model_dump(mode="json")
 
 
 @app.get("/telemetry/stream")
