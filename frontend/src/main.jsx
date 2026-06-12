@@ -21,6 +21,7 @@ function App() {
   const [chatInput, setChatInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   const latestByNode = useMemo(() => {
     const map = {};
@@ -42,20 +43,36 @@ function App() {
   async function startRun() {
     if (!files.length || !problem.trim()) return;
     setBusy(true);
-    setEvents([]);
-    setResult(null);
     setError("");
+    setNotice("");
     const form = new FormData();
     for (const file of files) form.append("files", file);
     form.append("problem_statement", problem);
     if (target.trim()) form.append("target_column", target.trim());
     try {
       const response = await fetch(`${API}/runs`, { method: "POST", body: form });
+      if (response.status === 409) {
+        let detail = {};
+        try {
+          detail = (await response.json()).detail || {};
+        } catch {
+          // keep the generic notice if the body is not JSON
+        }
+        setNotice(detail.message || "This exact pipeline is already in progress — it was not restarted.");
+        if (detail.run_id && detail.run_id !== runId) {
+          // e.g. after a page reload: re-attach to the in-flight run instead of starting over
+          setRunId(detail.run_id);
+          connectEvents(detail.run_id);
+        }
+        return;
+      }
       if (!response.ok) {
         const text = await response.text();
         throw new Error(text || `HTTP ${response.status}`);
       }
       const payload = await response.json();
+      setEvents([]);
+      setResult(null);
       setRunId(payload.run_id);
       connectEvents(payload.run_id);
     } catch (err) {
@@ -168,6 +185,7 @@ function App() {
             <Play size={17} /> {busy ? "Starting..." : "Start Pipeline"}
           </button>
           {runId && <p className="mt-3 break-all text-xs text-steel">Run ID: {runId}</p>}
+          {notice && <p className="notice-box">{notice}</p>}
           {error && <p className="error-box">{error}</p>}
         </aside>
 

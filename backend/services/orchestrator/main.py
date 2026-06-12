@@ -20,7 +20,7 @@ from ml_factory.common.registry import ExperimentRegistry
 from ml_factory.common.schemas import ChatRequest, ChatTurnEvalRequest, PredictRequest, ServiceHealth
 from ml_factory.evaluation import AgentEvaluator
 from ml_factory.observability import get_telemetry
-from ml_factory.orchestration.runtime import EventBus, PipelineOrchestrator
+from ml_factory.orchestration.runtime import ActiveRunRegistry, EventBus, PipelineOrchestrator
 
 logger = configure_logging("orchestrator")
 app = FastAPI(title="ML Factory Orchestrator")
@@ -42,6 +42,7 @@ async def startup() -> None:
     app.state.orchestrator = PipelineOrchestrator(event_bus=app.state.event_bus, store=app.state.store, registry=app.state.registry)
     app.state.chatbot = ArtifactChatbot(store=app.state.store, registry=app.state.registry)
     app.state.evaluator = AgentEvaluator()
+    app.state.active_runs = ActiveRunRegistry()
     get_telemetry().bind_loop()
 
 
@@ -59,18 +60,44 @@ async def create_run(
 ) -> dict[str, str]:
     orchestrator: PipelineOrchestrator = app.state.orchestrator
     store: ArtifactStore = app.state.store
+    active_runs: ActiveRunRegistry = app.state.active_runs
+
+    fingerprint = ActiveRunRegistry.fingerprint(problem_statement, target_column, [(upload.filename or "", upload.file) for upload in files])
+    existing = active_runs.lookup(fingerprint)
+    if existing:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": "duplicate_run",
+                "run_id": existing.run_id,
+                "status": "in_progress",
+                "message": (
+                    f"This exact pipeline is already in progress as run {existing.run_id[:12]} "
+                    f"(started {int(existing.elapsed_seconds)}s ago). It was not restarted - follow the existing run instead."
+                ),
+            },
+        )
+
     run_id = orchestrator.new_run_id()
-    run_dir = store.run_dir(run_id)
-    saved_paths: list[Path] = []
-    for upload in files:
-        destination = run_dir / upload.filename
-        with destination.open("wb") as handle:
-            shutil.copyfileobj(upload.file, handle)
-        saved_paths.append(destination)
-    dataset_path = await orchestrator.save_uploads(run_id, saved_paths)
+    active_runs.register(fingerprint, run_id)  # claim the slot before any await so a racing duplicate sees it
+    try:
+        run_dir = store.run_dir(run_id)
+        saved_paths: list[Path] = []
+        for upload in files:
+            destination = run_dir / upload.filename
+            with destination.open("wb") as handle:
+                shutil.copyfileobj(upload.file, handle)
+            saved_paths.append(destination)
+        dataset_path = await orchestrator.save_uploads(run_id, saved_paths)
+    except Exception:
+        active_runs.release(run_id)
+        raise
 
     async def run_then_evaluate() -> None:
-        result = await orchestrator.run(run_id, dataset_path, problem_statement, target_column)
+        try:
+            result = await orchestrator.run(run_id, dataset_path, problem_statement, target_column)
+        finally:
+            active_runs.release(run_id)
         try:
             await app.state.evaluator.evaluate_run(
                 run_id,

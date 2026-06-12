@@ -108,6 +108,10 @@ meter {
   @apply mt-4 rounded-md border border-coral bg-coral/10 p-3 text-sm text-coral;
 }
 
+.notice-box {
+  @apply mt-4 rounded-md border border-amber bg-amber/10 p-3 text-sm text-amber;
+}
+
 .progress-console {
   @apply rounded-md border border-slate-200 bg-white p-5 shadow-sm;
 }

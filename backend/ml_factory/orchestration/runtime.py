@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import math
 import time
 import uuid
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Awaitable, Callable, TypedDict
+from typing import Any, Awaitable, BinaryIO, Callable, Iterable, TypedDict
 
 import pandas as pd
 from langgraph.graph import END, StateGraph
@@ -108,6 +110,55 @@ class PipelineState(TypedDict, total=False):
     feedback: dict[str, Any]
     rework_attempt: int
     result: dict[str, Any]
+
+
+@dataclass
+class ActiveRun:
+    run_id: str
+    started_at: float = field(default_factory=time.monotonic)
+
+    @property
+    def elapsed_seconds(self) -> float:
+        return max(0.0, time.monotonic() - self.started_at)
+
+
+class ActiveRunRegistry:
+    """Rejects duplicate submissions of work that is still in progress.
+
+    A submission is "the same work" when problem statement, target column, and
+    the byte content of every uploaded file all match. Entries live only in
+    memory: a finished (or crashed-and-restarted) orchestrator frees the slot.
+    """
+
+    def __init__(self) -> None:
+        self._by_fingerprint: dict[str, ActiveRun] = {}
+
+    @staticmethod
+    def fingerprint(problem_statement: str, target_column: str | None, files: Iterable[tuple[str, BinaryIO]]) -> str:
+        digest = hashlib.sha256()
+        digest.update(problem_statement.strip().lower().encode("utf-8"))
+        digest.update(b"\x00")
+        digest.update((target_column or "").strip().lower().encode("utf-8"))
+        for name, handle in files:
+            digest.update(b"\x00")
+            digest.update((name or "").encode("utf-8"))
+            digest.update(b"\x00")
+            handle.seek(0)
+            for chunk in iter(lambda: handle.read(1 << 20), b""):
+                digest.update(chunk)
+            handle.seek(0)
+        return digest.hexdigest()
+
+    def lookup(self, fingerprint: str) -> ActiveRun | None:
+        return self._by_fingerprint.get(fingerprint)
+
+    def register(self, fingerprint: str, run_id: str) -> None:
+        self._by_fingerprint[fingerprint] = ActiveRun(run_id=run_id)
+
+    def release(self, run_id: str) -> None:
+        for key, active in list(self._by_fingerprint.items()):
+            if active.run_id == run_id:
+                del self._by_fingerprint[key]
 
 
 class EventBus:
