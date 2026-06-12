@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 from ml_factory.common.schemas import ProblemClassification, ProblemType
+from ml_factory.common.utils import is_text_series
 
 
 @dataclass(frozen=True)
@@ -76,7 +77,7 @@ class ProblemClassifier:
         return candidates[-1] if candidates else None
 
     def _find_text_column(self, df: pd.DataFrame) -> str | None:
-        object_columns = [column for column in df.columns if df[column].dtype == "object"]
+        object_columns = [column for column in df.columns if is_text_series(df[column])]
         if not object_columns:
             return None
         return max(object_columns, key=lambda column: df[column].dropna().astype(str).str.len().mean() if not df[column].dropna().empty else 0)

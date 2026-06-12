@@ -20,8 +20,23 @@ class Settings(BaseSettings):
     reports_dir: Path = Field(default=RUNTIME_ROOT / "reports")
     max_rework_attempts: int = 5
     hpo_trials: int = 40
-    anthropic_api_key: str | None = None
-    anthropic_model: str = "claude-sonnet-4-20250514"
+
+    # LLM layer: OpenRouter with an ordered model fallback chain (comma-separated).
+    # Defaults selected by live availability/latency probe of OpenRouter's free tier.
+    openrouter_api_key: str | None = None
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    openrouter_models: str = (
+        "openai/gpt-oss-120b:free,"
+        "nvidia/nemotron-3-super-120b-a12b:free,"
+        "google/gemma-4-31b-it:free,"
+        "meta-llama/llama-3.3-70b-instruct:free"
+    )
+    llm_timeout_seconds: float = 90.0
+    llm_retries_per_model: int = 2
+
+    @property
+    def openrouter_model_chain(self) -> list[str]:
+        return [model.strip() for model in self.openrouter_models.split(",") if model.strip()]
 
     orchestrator_url: str = "http://localhost:8100"
     data_processing_url: str = "http://localhost:8101"

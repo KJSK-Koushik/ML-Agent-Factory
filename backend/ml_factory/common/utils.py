@@ -48,3 +48,9 @@ def to_jsonable(value: Any) -> Any:
 def safe_read_csv(path: Path) -> pd.DataFrame:
     return pd.read_csv(path, low_memory=False)
 
+
+def is_text_series(series: pd.Series) -> bool:
+    """True for free-text/categorical columns. pandas 3.0 infers `str` dtype for
+    string columns, so a bare `dtype == "object"` check no longer finds them."""
+    return pd.api.types.is_object_dtype(series) or pd.api.types.is_string_dtype(series)
+

@@ -16,6 +16,7 @@ from sklearn.preprocessing import LabelEncoder
 
 from ml_factory.common.artifacts import ArtifactStore, ModelArtifact
 from ml_factory.common.schemas import ProblemType, TrainingResponse
+from ml_factory.common.utils import is_text_series
 
 
 class NLPAgent:
@@ -137,7 +138,7 @@ class NLPAgent:
         )
 
     def _best_text_column(self, df: pd.DataFrame) -> str | None:
-        object_columns = [column for column in df.columns if df[column].dtype == "object"]
+        object_columns = [column for column in df.columns if is_text_series(df[column])]
         if not object_columns:
             return None
         return max(object_columns, key=lambda column: df[column].fillna("").astype(str).str.len().mean())

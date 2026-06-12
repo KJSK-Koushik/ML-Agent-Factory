@@ -125,15 +125,24 @@ async def report(run_id: str) -> FileResponse:
 
 @app.post("/predict")
 async def predict(request: PredictRequest) -> dict[str, Any]:
-    return app.state.chatbot.predict(request.run_id, request.feature_dict).model_dump(mode="json")
+    response = await asyncio.to_thread(app.state.chatbot.predict, request.run_id, request.feature_dict)
+    return response.model_dump(mode="json")
 
 
 @app.post("/chat")
 async def chat(request: ChatRequest) -> StreamingResponse:
     async def generator():
         history = [item.model_dump() for item in request.history]
-        async for chunk in app.state.chatbot.answer(request.run_id, request.message, history):
-            yield f"data: {json.dumps({'chunk': chunk})}\n\n"
+        try:
+            async for chunk in app.state.chatbot.answer(request.run_id, request.message, history):
+                yield f"data: {json.dumps({'chunk': chunk})}\n\n"
+        except FileNotFoundError:
+            message = f"I could not find a trained model artifact for run {request.run_id}. Train a model first, then ask again."
+            yield f"data: {json.dumps({'chunk': message})}\n\n"
+        except Exception as exc:  # never kill the SSE stream — always finish with a readable answer
+            logger.exception("chat stream failed for run %s", request.run_id)
+            message = f"Something went wrong while answering: {exc}. Please try again."
+            yield f"data: {json.dumps({'chunk': message})}\n\n"
         yield "event: done\ndata: {}\n\n"
 
     return StreamingResponse(generator(), media_type="text/event-stream")

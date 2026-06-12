@@ -13,6 +13,15 @@ $RuntimeDir = Join-Path $Root "runtime"
 $LogDir = Join-Path $RuntimeDir "logs"
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 
+# Always use the project venv. A bare `python` resolves to whatever is on PATH,
+# which has previously launched the services in an unrelated environment.
+$VenvPython = Join-Path $Backend ".venv\Scripts\python.exe"
+if (-not (Test-Path $VenvPython)) {
+  Write-Error ("Backend virtualenv not found at $VenvPython. Create it first:`n" +
+    "  cd backend`n  py -3.11 -m venv .venv`n  .venv\Scripts\python -m pip install -r requirements.txt")
+  exit 1
+}
+
 $Services = @(
   @{Name='orchestrator'; Module='services.orchestrator.main:app'; Port=$BackendBasePort},
   @{Name='data_processing'; Module='services.data_processing.main:app'; Port=$BackendBasePort + 1},
@@ -48,7 +57,7 @@ if ($Restart) {
 foreach ($Service in $Services) {
   $Listening = Get-NetTCPConnection -LocalPort $Service.Port -ErrorAction SilentlyContinue | Where-Object { $_.State -eq "Listen" }
   if (-not $Listening) {
-    Start-Process -FilePath python `
+    Start-Process -FilePath $VenvPython `
       -ArgumentList @("-m", "uvicorn", $Service.Module, "--host", "0.0.0.0", "--port", "$($Service.Port)") `
       -WorkingDirectory $Backend `
       -RedirectStandardOutput (Join-Path $LogDir "$($Service.Name).out.log") `

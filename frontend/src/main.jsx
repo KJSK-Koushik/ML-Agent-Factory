@@ -106,17 +106,24 @@ function App() {
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let assistant = "";
+      let buffer = "";
       setChatMessages((prev) => [...prev, { role: "assistant", content: "" }]);
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        const text = decoder.decode(value);
-        for (const line of text.split("\n")) {
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop(); // an SSE line can be split across network chunks; keep the tail
+        for (const line of lines) {
           if (!line.startsWith("data: ")) continue;
-          const raw = line.slice(6);
-          if (raw === "{}") continue;
-          const payload = JSON.parse(raw);
-          assistant += payload.chunk || "";
+          const raw = line.slice(6).trim();
+          if (!raw || raw === "{}") continue;
+          try {
+            const payload = JSON.parse(raw);
+            assistant += payload.chunk || "";
+          } catch {
+            // ignore malformed keepalive/partial lines instead of aborting the chat
+          }
         }
         setChatMessages((prev) => prev.map((item, index) => (index === prev.length - 1 ? { ...item, content: assistant } : item)));
       }

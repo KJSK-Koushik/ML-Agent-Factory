@@ -13,7 +13,7 @@ from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder, StandardScaler
 
 from ml_factory.common.artifacts import ArtifactStore
 from ml_factory.common.schemas import FeatureEngineeringResponse, ProblemType
-from ml_factory.common.utils import to_jsonable
+from ml_factory.common.utils import is_text_series, to_jsonable
 
 
 class TargetEncoder:
@@ -100,7 +100,7 @@ class MLPreprocessor(BaseEstimator, TransformerMixin):
     def _rescue_numeric_strings(self, X: pd.DataFrame) -> pd.DataFrame:
         output = X.copy()
         for column in output.columns:
-            if output[column].dtype != "object":
+            if not is_text_series(output[column]):
                 continue
             converted = output[column].map(self._parse_numeric_like)
             if converted.notna().mean() >= 0.80:

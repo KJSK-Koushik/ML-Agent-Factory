@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
@@ -11,10 +12,10 @@ import numpy as np
 import pandas as pd
 
 from ml_factory.common.artifacts import ArtifactStore, ModelArtifact, detect_ood
-from ml_factory.common.config import get_settings
 from ml_factory.common.registry import ExperimentRegistry
 from ml_factory.common.schemas import PredictResponse, ProblemType
 from ml_factory.common.utils import to_jsonable
+from ml_factory.llm import LLMError, LLMMessage, LLMStreamInterruptedError, get_chat_llm
 
 
 @dataclass(frozen=True)
@@ -82,42 +83,38 @@ class ArtifactChatbot:
         return stats
 
     async def answer(self, run_id: str, message: str, history: list[dict[str, str]] | None = None) -> AsyncGenerator[str, None]:
-        artifact = self.load(run_id)
-        feature_dict = self._contextual_feature_dict(artifact, message, history or [])
+        history = history or []
+        artifact = await asyncio.to_thread(self.load, run_id)
+        feature_dict = self._contextual_feature_dict(artifact, message, history)
         if feature_dict:
-            payload = self._build_prediction_payload(run_id, artifact, feature_dict)
-            settings = get_settings()
-            if settings.anthropic_api_key:
-                async for chunk in self._stream_decision_narrative(artifact, payload, message):
-                    yield chunk
-                return
-            yield self._format_decision_payload(payload)
+            payload = await asyncio.to_thread(self._build_prediction_payload, run_id, artifact, feature_dict)
+            async for chunk in self._stream_decision_narrative(artifact, payload, message):
+                yield chunk
             return
-        deterministic = self._deterministic_answer(run_id, artifact, message, history or [])
+        deterministic = await asyncio.to_thread(self._deterministic_answer, run_id, artifact, message, history)
         if deterministic is not None:
             yield deterministic
             return
-        settings = get_settings()
-        if not settings.anthropic_api_key:
+        llm = get_chat_llm()
+        if llm is None:
             yield self._fallback_answer(artifact, message)
             return
-        try:
-            from anthropic import AsyncAnthropic
-        except Exception:
-            yield self._fallback_answer(artifact, message)
-            return
-        client = AsyncAnthropic(api_key=settings.anthropic_api_key)
-        system_prompt = self._system_prompt(artifact)
-        messages = self._compact_history(history or [])
+        history_summary, messages = self._compact_history(history)
         messages.append({"role": "user", "content": message})
-        async with client.messages.stream(
-            model=settings.anthropic_model,
-            max_tokens=1200,
-            system=system_prompt,
-            messages=messages[-20:],
-        ) as stream:
-            async for text in stream.text_stream:
+        system_prompt = self._system_prompt(artifact, history_summary)
+        yielded = False
+        try:
+            async for text in llm.stream_chat(messages, system=system_prompt, max_tokens=1200):
+                yielded = True
                 yield text
+        except LLMStreamInterruptedError:
+            yield "\n\n[The language model connection dropped mid-answer. Grounded summary instead:]\n"
+            yield self._fallback_answer(artifact, message)
+        except LLMError:
+            if yielded:
+                yield "\n\n[The response was cut short by a provider error. Please ask again.]"
+            else:
+                yield self._fallback_answer(artifact, message)
 
     def _deterministic_answer(self, run_id: str, artifact: ModelArtifact, message: str, history: list[dict[str, str]]) -> str | None:
         lower = message.lower()
@@ -173,9 +170,9 @@ class ArtifactChatbot:
             "I will answer with an estimate, range, insight, and recommendation."
         )
 
-    def _system_prompt(self, artifact: ModelArtifact) -> str:
+    def _system_prompt(self, artifact: ModelArtifact, history_summary: str | None = None) -> str:
         context = json.dumps(self._compact_context(artifact), indent=2)
-        return (
+        prompt = (
             "You are the ML Factory decision assistant. Help clients decide what to do using only the saved model artifact. "
             "Use plain business language: estimate, confidence/uncertainty, key drivers, risks, and recommended next step. "
             "Never invent metrics, prices, market facts, units, or dataset values not present in the artifact context. "
@@ -183,6 +180,9 @@ class ArtifactChatbot:
             "If live inference is needed, request the missing feature values in the user's language.\n\n"
             f"Artifact context:\n{context}"
         )
+        if history_summary:
+            prompt += f"\n\nSummary of the earlier part of this conversation:\n{history_summary}"
+        return prompt
 
     def _confidence(self, model: Any, X: Any) -> float | None:
         if hasattr(model, "predict_proba"):
@@ -259,12 +259,6 @@ class ArtifactChatbot:
         except ValueError:
             return value
 
-    def _format_top_shap(self, shap_values: dict[str, float]) -> str:
-        if not shap_values:
-            return ""
-        top = sorted(shap_values.items(), key=lambda item: abs(item[1]), reverse=True)[:5]
-        return "\nTop local SHAP drivers:\n" + "\n".join(f"- {feature}: {value:+.4f}" for feature, value in top)
-
     def _find_column_stats(self, artifact: ModelArtifact, requested: str) -> dict[str, Any] | None:
         requested_lower = requested.lower()
         for column, stats in artifact.training_statistics.items():
@@ -272,14 +266,22 @@ class ArtifactChatbot:
                 return stats
         return None
 
-    def _compact_history(self, history: list[dict[str, str]]) -> list[dict[str, str]]:
-        clean = [{"role": item["role"], "content": item["content"]} for item in history if item.get("role") in {"user", "assistant"}]
+    def _compact_history(self, history: list[dict[str, str]]) -> tuple[str | None, list[LLMMessage]]:
+        """Returns (summary_of_older_turns, recent_messages). The summary goes into the
+        system prompt so the message list always starts with a user turn."""
+        clean: list[LLMMessage] = [
+            {"role": item["role"], "content": item["content"]} for item in history if item.get("role") in {"user", "assistant"}
+        ]
         total_chars = sum(len(item["content"]) for item in clean)
         if total_chars <= 24000:
-            return clean[-20:]
-        older = clean[:-12]
-        summary = "Earlier conversation summary: " + " ".join(item["content"][:240] for item in older)[-4000:]
-        return [{"role": "assistant", "content": summary}, *clean[-12:]]
+            recent, summary = clean[-20:], None
+        else:
+            older = clean[:-12]
+            summary = " ".join(item["content"][:240] for item in older)[-4000:]
+            recent = clean[-12:]
+        while recent and recent[0]["role"] != "user":
+            recent = recent[1:]
+        return summary, recent
 
     def _compact_context(self, artifact: ModelArtifact) -> dict[str, Any]:
         context = artifact.context()
@@ -315,7 +317,7 @@ class ArtifactChatbot:
         return output
 
     def _contextual_feature_dict(self, artifact: ModelArtifact, message: str, history: list[dict[str, str]]) -> dict[str, Any]:
-        current = self._parse_feature_dict(message)
+        current = self._known_features_only(artifact, self._parse_feature_dict(message))
         if current:
             return current
         if not self._looks_like_follow_up(message):
@@ -323,9 +325,21 @@ class ArtifactChatbot:
         for item in reversed(history):
             if item.get("role") != "user":
                 continue
-            candidate = self._parse_feature_dict(item.get("content", ""))
+            candidate = self._known_features_only(artifact, self._parse_feature_dict(item.get("content", "")))
             if candidate:
                 return candidate
+        return {}
+
+    def _known_features_only(self, artifact: ModelArtifact, parsed: dict[str, Any]) -> dict[str, Any]:
+        """Plain-English questions often contain stray `word: text` pairs that the regex
+        parser picks up. Only route to the prediction path when at least one parsed key
+        maps onto a feature the model was actually trained on."""
+        if not parsed:
+            return {}
+        canonical = self._canonicalize_feature_dict(artifact, parsed)
+        known = set(artifact.training_statistics.keys())
+        if any(key in known for key in canonical):
+            return parsed
         return {}
 
     def _looks_like_follow_up(self, message: str) -> bool:
@@ -419,9 +433,6 @@ class ArtifactChatbot:
         if isinstance(top_values, dict) and top_values:
             return next(iter(top_values.keys()))
         return None
-
-    def _business_prediction_answer(self, run_id: str, artifact: ModelArtifact, feature_dict: dict[str, Any]) -> str:
-        return self._format_decision_payload(self._build_prediction_payload(run_id, artifact, feature_dict))
 
     def _build_prediction_payload(self, run_id: str, artifact: ModelArtifact, feature_dict: dict[str, Any]) -> dict[str, Any]:
         prepared, assumptions = self._prepare_feature_dict(artifact, feature_dict)
@@ -549,28 +560,27 @@ class ArtifactChatbot:
         )
 
     async def _stream_decision_narrative(self, artifact: ModelArtifact, payload: dict[str, Any], message: str) -> AsyncGenerator[str, None]:
-        settings = get_settings()
-        try:
-            from anthropic import AsyncAnthropic
-        except Exception:
+        llm = get_chat_llm()
+        if llm is None:
             yield self._format_decision_payload(payload)
             return
-        client = AsyncAnthropic(api_key=settings.anthropic_api_key)
         system_prompt = (
             "You are a client-facing ML decision assistant. Rewrite the grounded payload into a concise business answer. "
             "Do not add facts, market trends, units, metrics, or recommendations not present in the payload. "
             "Use the exact estimate, range, confidence, signal, insight, and recommendation from the payload."
         )
+        messages: list[LLMMessage] = [
+            {"role": "user", "content": json.dumps({"user_message": message, "grounded_payload": payload}, indent=2)}
+        ]
+        yielded = False
         try:
-            async with client.messages.stream(
-                model=settings.anthropic_model,
-                max_tokens=700,
-                system=system_prompt,
-                messages=[{"role": "user", "content": json.dumps({"user_message": message, "grounded_payload": payload}, indent=2)}],
-            ) as stream:
-                async for text in stream.text_stream:
-                    yield text
-        except Exception:
+            async for text in llm.stream_chat(messages, system=system_prompt, max_tokens=700):
+                yielded = True
+                yield text
+        except LLMError:
+            # The grounded payload is the source of truth; always deliver it in full.
+            if yielded:
+                yield "\n\n[Provider dropped mid-answer. Complete grounded result:]\n"
             yield self._format_decision_payload(payload)
 
     def _format_decision_payload(self, payload: dict[str, Any]) -> str:
