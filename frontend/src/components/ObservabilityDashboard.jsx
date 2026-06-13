@@ -13,12 +13,12 @@ const AGENTS = [
 ];
 
 const STATE_STYLES = {
-  IDLE: "bg-slate-100 text-steel border-slate-200",
-  PLANNING: "bg-indigo-50 text-indigo-700 border-indigo-200",
-  EXECUTING_TOOL: "bg-sky-50 text-sky-700 border-sky-300 animate-pulse",
+  IDLE: "bg-surface-2 text-ink-subtle border-hairline",
+  PLANNING: "bg-primary/10 text-primary border-primary/30",
+  EXECUTING_TOOL: "bg-primary/10 text-primary-hover border-primary/40 animate-pulse",
   AWAITING_PEER_REVIEW: "bg-amber/10 text-amber border-amber/40",
-  RETRYING: "bg-orange-50 text-orange-700 border-orange-300 animate-pulse",
-  SUCCESS: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  RETRYING: "bg-amber/10 text-amber border-amber/40 animate-pulse",
+  SUCCESS: "bg-success/10 text-success border-success/40",
   FAILED: "bg-coral/10 text-coral border-coral/40",
 };
 
@@ -113,8 +113,8 @@ export default function ObservabilityDashboard({ api, runId }) {
     <div className="panel">
       <div className="section-title">
         <Radio size={18} /> Live Observability
-        <span className={`ml-auto inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs normal-case tracking-normal ${connected ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-coral/40 bg-coral/10 text-coral"}`}>
-          <span className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-500" : "bg-coral"}`} />
+        <span className={`ml-auto inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs normal-case tracking-normal ${connected ? "border-success/40 bg-success/10 text-success" : "border-coral/40 bg-coral/10 text-coral"}`}>
+          <span className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-success" : "bg-coral"}`} />
           {connected ? "live" : "disconnected"}
         </span>
       </div>
@@ -140,19 +140,19 @@ export default function ObservabilityDashboard({ api, runId }) {
         <div>
           <div className="section-title"><Activity size={16} /> Activity Feed</div>
           <div ref={feedRef} className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
-            {feedEvents.length === 0 && <p className="text-sm text-steel">Telemetry events will appear here as agents work.</p>}
+            {feedEvents.length === 0 && <p className="text-sm text-ink-subtle">Telemetry events will appear here as agents work.</p>}
             {feedEvents.map((event, index) => (
-              <div key={event.id ?? index} className="rounded border border-slate-100 bg-cloud px-2.5 py-1.5 text-xs">
-                <span className="text-steel">{timeOnly(event.timestamp)}</span>{" "}
+              <div key={event.id ?? index} className="rounded-md border border-hairline bg-surface-2 px-2.5 py-1.5 text-xs">
+                <span className="text-ink-subtle">{timeOnly(event.timestamp)}</span>{" "}
                 <span className="font-semibold text-ink">{event.agent}</span>{" "}
                 {event.kind === "llm_usage" ? (
-                  <span className="text-steel">
+                  <span className="text-ink-subtle">
                     used <span className="font-medium text-ink">{event.payload?.model}</span> ({event.payload?.total_tokens ?? "?"} tokens)
                   </span>
                 ) : (
                   <>
-                    {event.state && <span className="font-medium text-mint">{event.state.replaceAll("_", " ")}</span>}{" "}
-                    <span className="text-steel">{event.activity}</span>
+                    {event.state && <span className="font-medium text-primary">{event.state.replaceAll("_", " ")}</span>}{" "}
+                    <span className="text-ink-subtle">{event.activity}</span>
                   </>
                 )}
               </div>
@@ -163,21 +163,21 @@ export default function ObservabilityDashboard({ api, runId }) {
         <div>
           <div className="section-title"><Share2 size={16} /> Inter-Agent Communication</div>
           <div className="max-h-72 overflow-y-auto pr-1">
-            {iacSpans.length === 0 && <p className="text-sm text-steel">Agent-to-agent calls will be traced here.</p>}
+            {iacSpans.length === 0 && <p className="text-sm text-ink-subtle">Agent-to-agent calls will be traced here.</p>}
             <table className="w-full text-left text-xs">
               <tbody>
                 {iacSpans.map((span) => (
-                  <tr key={span.correlation_id} className="border-b border-slate-100 align-top">
-                    <td className="py-1.5 pr-2 text-steel">{timeOnly(span.started)}</td>
+                  <tr key={span.correlation_id} className="border-b border-hairline align-top">
+                    <td className="py-1.5 pr-2 text-ink-subtle">{timeOnly(span.started)}</td>
                     <td className="py-1.5 pr-2 font-medium text-ink">
                       {span.from} → {span.to}
                       {span.last_error && <p className="font-normal text-coral">{span.last_error}</p>}
                     </td>
-                    <td className="py-1.5 pr-2 text-steel">
+                    <td className="py-1.5 pr-2 text-ink-subtle">
                       {span.duration_ms != null ? `${span.duration_ms} ms` : span.errors ? "failed" : "in flight..."}
                       {span.attempts > 1 && <span className="text-amber"> ({span.attempts} attempts)</span>}
                     </td>
-                    <td className="py-1.5 text-steel">{span.status ?? (span.errors ? "ERR" : "")}</td>
+                    <td className="py-1.5 text-ink-subtle">{span.status ?? (span.errors ? "ERR" : "")}</td>
                   </tr>
                 ))}
               </tbody>

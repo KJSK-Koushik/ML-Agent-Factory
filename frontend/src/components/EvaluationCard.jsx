@@ -10,8 +10,8 @@ const DIMENSION_LABELS = {
 };
 
 const GRADE_STYLES = {
-  excellent: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  good: "bg-mint/10 text-mint border-mint/40",
+  excellent: "bg-success/10 text-success border-success/40",
+  good: "bg-primary/10 text-primary border-primary/30",
   acceptable: "bg-amber/10 text-amber border-amber/40",
   needs_attention: "bg-coral/10 text-coral border-coral/40",
 };
@@ -62,15 +62,15 @@ export default function EvaluationCard({ api, runId, result }) {
           </span>
         )}
       </div>
-      {!record && <p className="text-sm text-steel">Scoring this run (heuristics + LLM judge)...</p>}
+      {!record && <p className="text-sm text-ink-subtle">Scoring this run (heuristics + LLM judge)...</p>}
       {record && (
         <div className="space-y-2">
           {Object.entries(record.scores).map(([dimension, value]) => (
             <div key={dimension} className="flex items-center gap-3 text-sm">
-              <span className="w-44 shrink-0 text-steel">{DIMENSION_LABELS[dimension] || dimension}</span>
-              <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
+              <span className="w-44 shrink-0 text-ink-subtle">{DIMENSION_LABELS[dimension] || dimension}</span>
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-3">
                 <div
-                  className={`h-full rounded-full ${value >= 0.75 ? "bg-mint" : value >= 0.5 ? "bg-amber" : "bg-coral"}`}
+                  className={`h-full rounded-full ${value >= 0.75 ? "bg-success" : value >= 0.5 ? "bg-amber" : "bg-coral"}`}
                   style={{ width: `${Math.round(value * 100)}%` }}
                 />
               </div>
@@ -78,7 +78,7 @@ export default function EvaluationCard({ api, runId, result }) {
             </div>
           ))}
           {record.details?.judge_reasoning && (
-            <p className="mt-2 text-xs text-steel">Judge: {record.details.judge_reasoning}</p>
+            <p className="mt-2 text-xs text-ink-subtle">Judge: {record.details.judge_reasoning}</p>
           )}
         </div>
       )}

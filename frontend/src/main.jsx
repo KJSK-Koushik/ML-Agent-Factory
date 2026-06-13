@@ -159,18 +159,32 @@ function App() {
   const clusterProfiles = trainingEvent?.payload?.cluster_profiles || [];
 
   return (
-    <main className="min-h-screen bg-cloud text-ink">
-      <header className="border-b border-slate-200 bg-white">
+    <main className="min-h-screen bg-canvas text-ink">
+      <header className="sticky top-0 z-10 border-b border-hairline bg-canvas/80 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-normal">ML Factory</h1>
-            <p className="text-sm text-steel">Autonomous CSV-to-model agents with artifact-grounded chat</p>
+          <div className="flex items-center gap-3">
+            <span className="grid h-8 w-8 place-items-center rounded-md bg-primary font-semibold text-white">ML</span>
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight text-ink">ML Factory</h1>
+              <p className="text-sm text-ink-subtle">Autonomous CSV-to-model agents with artifact-grounded chat</p>
+            </div>
           </div>
           <button className="icon-button" onClick={refreshRegistry} title="Refresh registry">
             <Database size={18} />
           </button>
         </div>
       </header>
+
+      <section className="mx-auto max-w-7xl px-6 pb-2 pt-14">
+        <p className="eyebrow mb-4">ML Agent Factory</p>
+        <h2 className="display-xl max-w-3xl text-ink">
+          From raw CSV to a model you can <span className="text-primary">question</span>.
+        </h2>
+        <p className="mt-6 max-w-2xl text-lg leading-relaxed text-ink-muted">
+          A swarm of autonomous agents profiles your data, engineers features, trains and peer-reviews
+          a model, then hands you an artifact-grounded assistant to interrogate the results.
+        </p>
+      </section>
 
       <section className="mx-auto grid max-w-7xl gap-5 px-6 py-6 lg:grid-cols-[380px_1fr]">
         <aside className="panel">
@@ -375,11 +389,15 @@ function Dashboard({ importances, clusters }) {
           {importances.length ? (
             <ResponsiveContainer width="100%" height={260}>
               <BarChart data={importances.slice(0, 12)} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis type="number" />
-                <YAxis dataKey="feature" type="category" width={120} />
-                <Tooltip />
-                <Bar dataKey="importance">{importances.slice(0, 12).map((_, index) => <Cell key={index} fill={index % 2 ? "#0f8b8d" : "#d56062"} />)}</Bar>
+                <CartesianGrid strokeDasharray="3 3" stroke="#23252a" />
+                <XAxis type="number" stroke="#8a8f98" tick={{ fill: "#8a8f98", fontSize: 12 }} />
+                <YAxis dataKey="feature" type="category" width={120} stroke="#8a8f98" tick={{ fill: "#8a8f98", fontSize: 12 }} />
+                <Tooltip
+                  cursor={{ fill: "rgba(94,106,210,0.08)" }}
+                  contentStyle={{ background: "#141516", border: "1px solid #23252a", borderRadius: 8, color: "#f7f8f8" }}
+                  labelStyle={{ color: "#d0d6e0" }}
+                />
+                <Bar dataKey="importance">{importances.slice(0, 12).map((_, index) => <Cell key={index} fill={index % 2 ? "#5e6ad2" : "#828fff"} />)}</Bar>
               </BarChart>
             </ResponsiveContainer>
           ) : <p className="empty">Importance data appears for supervised models.</p>}

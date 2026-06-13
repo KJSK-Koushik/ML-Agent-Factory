@@ -6,28 +6,76 @@
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
 }
 
+body {
+  @apply bg-canvas text-ink antialiased;
+  font-family: 'Inter', 'SF Pro Display', -apple-system, system-ui, 'Segoe UI', Roboto, sans-serif;
+  letter-spacing: -0.05px;
+}
+
+/* Linear display type scale — aggressive negative tracking, weight 600, single voice.
+   Scales down on mobile per the responsive spec (display-xl 80px → ~36px). */
+.display-xl {
+  font-weight: 600;
+  font-size: clamp(36px, 6vw, 80px);
+  line-height: 1.05;
+  letter-spacing: -3px;
+}
+
+.display-lg {
+  font-weight: 600;
+  font-size: clamp(34px, 5vw, 56px);
+  line-height: 1.1;
+  letter-spacing: -1.8px;
+}
+
+.display-md {
+  font-weight: 600;
+  font-size: clamp(28px, 4vw, 40px);
+  line-height: 1.15;
+  letter-spacing: -1px;
+}
+
+.headline {
+  font-weight: 600;
+  font-size: 28px;
+  line-height: 1.2;
+  letter-spacing: -0.6px;
+}
+
+.eyebrow {
+  @apply text-[13px] font-medium uppercase text-ink-subtle;
+  letter-spacing: 0.4px;
+}
+
+/* Linear surface lift: charcoal panel on the near-black canvas with a hairline border
+   and a faint top edge highlight ("pixel rendered" feel). */
 .panel {
-  @apply rounded-md border border-slate-200 bg-white p-5 shadow-sm;
+  @apply rounded-lg border border-hairline bg-surface-1 p-6;
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.03);
 }
 
 .section-title {
-  @apply mb-4 flex items-center gap-2 text-sm font-semibold uppercase tracking-normal text-steel;
+  @apply mb-4 flex items-center gap-2 text-[13px] font-medium uppercase text-ink-subtle;
+  letter-spacing: 0.4px;
 }
 
 .field-label {
-  @apply mt-4 block text-sm font-medium text-ink;
+  @apply mt-4 block text-sm font-medium text-ink-muted;
 }
 
 .text-input {
-  @apply mt-2 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none ring-mint/20 transition focus:border-mint focus:ring-4;
+  @apply mt-2 w-full rounded-md border border-hairline bg-surface-2 px-3 py-2 text-sm text-ink outline-none transition;
+  @apply placeholder:text-ink-tertiary focus:border-primary-focus focus:ring-2 focus:ring-primary/40;
 }
 
 .file-input {
-  @apply mt-2 w-full rounded-md border border-dashed border-slate-300 bg-cloud px-3 py-4 text-sm;
+  @apply mt-2 w-full rounded-md border border-dashed border-hairline-strong bg-surface-2 px-3 py-4 text-sm text-ink-subtle;
+  @apply file:mr-3 file:rounded-md file:border-0 file:bg-surface-3 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-ink;
 }
 
 .primary-button,
@@ -37,19 +85,19 @@ body {
 }
 
 .primary-button {
-  @apply mt-5 w-full border-mint bg-mint px-4 py-2.5 text-white hover:bg-teal-700;
+  @apply mt-5 w-full border-transparent bg-primary px-4 py-2.5 text-white hover:bg-primary-hover;
 }
 
 .primary-button.compact {
-  @apply mt-2 w-auto px-4;
+  @apply mt-0 w-auto px-4 py-2;
 }
 
 .secondary-button {
-  @apply border-slate-300 bg-white px-3 py-2 text-ink hover:bg-cloud;
+  @apply border-hairline bg-surface-2 px-3 py-2 text-ink hover:bg-surface-3 hover:border-hairline-strong;
 }
 
 .icon-button {
-  @apply h-10 w-10 border-slate-300 bg-white text-ink hover:bg-cloud;
+  @apply h-10 w-10 border-hairline bg-surface-2 text-ink hover:bg-surface-3 hover:border-hairline-strong;
 }
 
 .node-grid {
@@ -57,7 +105,7 @@ body {
 }
 
 .node {
-  @apply flex h-12 items-center gap-2 rounded-md border border-slate-200 bg-cloud px-3 text-sm text-steel;
+  @apply flex h-12 items-center gap-2 rounded-md border border-hairline bg-surface-2 px-3 text-sm text-ink-subtle transition;
 }
 
 .node small {
@@ -65,23 +113,23 @@ body {
 }
 
 .node.active {
-  @apply border-amber bg-amber/10 text-ink;
+  @apply border-amber/50 bg-amber/10 text-ink;
 }
 
 .node.done {
-  @apply border-mint bg-mint/10 text-ink;
+  @apply border-success/40 bg-success/10 text-ink;
 }
 
 .node.failed {
-  @apply border-coral bg-coral/10 text-ink;
+  @apply border-coral/50 bg-coral/10 text-ink;
 }
 
 .score-row {
-  @apply flex items-center justify-between rounded-md bg-cloud p-3;
+  @apply flex items-center justify-between rounded-md border border-hairline bg-surface-2 p-3;
 }
 
 .score-row strong {
-  @apply text-2xl text-mint;
+  @apply text-2xl font-semibold text-primary;
 }
 
 .mini-bars {
@@ -89,39 +137,41 @@ body {
 }
 
 .mini-bars div {
-  @apply grid grid-cols-[120px_1fr] items-center gap-3 text-xs text-steel;
+  @apply grid grid-cols-[120px_1fr] items-center gap-3 text-xs text-ink-subtle;
 }
 
 meter {
   width: 100%;
+  height: 8px;
 }
 
 .recommendations {
-  @apply mt-4 list-disc space-y-1 pl-5 text-sm text-steel;
+  @apply mt-4 list-disc space-y-1 pl-5 text-sm text-ink-muted;
 }
 
 .empty {
-  @apply text-sm text-steel;
+  @apply text-sm text-ink-subtle;
 }
 
 .error-box {
-  @apply mt-4 rounded-md border border-coral bg-coral/10 p-3 text-sm text-coral;
+  @apply mt-4 rounded-md border border-coral/40 bg-coral/10 p-3 text-sm text-coral;
 }
 
 .notice-box {
-  @apply mt-4 rounded-md border border-amber bg-amber/10 p-3 text-sm text-amber;
+  @apply mt-4 rounded-md border border-amber/40 bg-amber/10 p-3 text-sm text-amber;
 }
 
 .progress-console {
-  @apply rounded-md border border-slate-200 bg-white p-5 shadow-sm;
+  @apply rounded-lg border border-hairline bg-surface-1 p-6;
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.03);
 }
 
 .progress-console.done {
-  @apply border-mint bg-mint/10;
+  @apply border-success/40 bg-success/[0.08];
 }
 
 .progress-console.failed {
-  @apply border-coral bg-coral/10;
+  @apply border-coral/40 bg-coral/[0.08];
 }
 
 .progress-header {
@@ -133,35 +183,36 @@ meter {
 }
 
 .progress-header p {
-  @apply mt-1 text-sm text-steel;
+  @apply mt-1 text-sm text-ink-subtle;
 }
 
 .progress-bar {
-  @apply mt-4 h-3 overflow-hidden rounded-full bg-cloud;
+  @apply mt-4 h-2.5 overflow-hidden rounded-full border border-hairline bg-surface-3;
 }
 
 .progress-bar span {
-  @apply block h-full rounded-full bg-mint transition-all duration-500;
+  @apply block h-full rounded-full bg-primary transition-all duration-500;
 }
 
 .progress-stats {
-  @apply mt-3 grid gap-2 text-xs font-medium text-steel sm:grid-cols-2 xl:grid-cols-4;
+  @apply mt-3 grid gap-2 text-xs font-medium text-ink-subtle sm:grid-cols-2 xl:grid-cols-4;
 }
 
 .progress-stats span {
-  @apply rounded-md bg-cloud px-3 py-2;
+  @apply rounded-md border border-hairline bg-surface-2 px-3 py-2;
 }
 
 .progress-note {
-  @apply mt-3 rounded-md border border-amber bg-amber/10 px-3 py-2 text-xs text-ink;
+  @apply mt-3 rounded-md border border-hairline bg-surface-2 px-3 py-2 text-xs text-ink-muted;
 }
 
 .epoch-panel {
-  @apply mt-4 rounded-md border border-slate-200 bg-cloud p-3;
+  @apply mt-4 rounded-md border border-hairline bg-surface-2 p-3;
 }
 
 .epoch-header {
-  @apply mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-normal text-steel;
+  @apply mb-2 flex items-center justify-between text-xs font-medium uppercase text-ink-subtle;
+  letter-spacing: 0.4px;
 }
 
 .epoch-header strong {
@@ -173,11 +224,11 @@ meter {
 }
 
 .epoch-bars span {
-  @apply h-4 rounded-sm border border-slate-300 bg-white transition;
+  @apply h-4 rounded-sm border border-hairline bg-surface-3 transition;
 }
 
 .epoch-bars span.complete {
-  @apply border-mint bg-mint;
+  @apply border-primary bg-primary;
 }
 
 .epoch-bars span.active {
@@ -185,7 +236,7 @@ meter {
 }
 
 .epoch-bars span.pending {
-  @apply border-slate-300 bg-white;
+  @apply border-hairline bg-surface-3;
 }
 
 .verdict {
@@ -193,7 +244,7 @@ meter {
 }
 
 .verdict.pass {
-  @apply bg-mint/10 text-mint;
+  @apply bg-success/10 text-success;
 }
 
 .verdict.fail {
@@ -205,11 +256,12 @@ meter {
 }
 
 .metric-list div {
-  @apply rounded-md bg-cloud p-3;
+  @apply rounded-md border border-hairline bg-surface-2 p-3;
 }
 
 .metric-list dt {
-  @apply text-xs uppercase tracking-normal text-steel;
+  @apply text-xs uppercase text-ink-subtle;
+  letter-spacing: 0.4px;
 }
 
 .metric-list dd {
@@ -226,11 +278,11 @@ meter {
 }
 
 .cluster-card {
-  @apply mb-3 rounded-md border border-slate-200 p-3;
+  @apply mb-3 rounded-md border border-hairline bg-surface-2 p-3;
 }
 
 .cluster-card p {
-  @apply mt-1 text-sm text-steel;
+  @apply mt-1 text-sm text-ink-subtle;
 }
 
 .split {
@@ -238,7 +290,7 @@ meter {
 }
 
 .chat-log {
-  @apply h-72 overflow-y-auto rounded-md border border-slate-200 bg-cloud p-3;
+  @apply h-72 overflow-y-auto rounded-md border border-hairline bg-surface-2 p-3;
 }
 
 .bubble {
@@ -246,11 +298,11 @@ meter {
 }
 
 .bubble.user {
-  @apply ml-auto bg-mint text-white;
+  @apply ml-auto bg-primary text-white;
 }
 
 .bubble.assistant {
-  @apply bg-white text-ink;
+  @apply border border-hairline bg-surface-3 text-ink;
 }
 
 .chat-input-row {
@@ -262,11 +314,12 @@ meter {
 }
 
 .chat-examples span {
-  @apply block text-xs font-semibold uppercase tracking-normal text-steel;
+  @apply block text-xs font-medium uppercase text-ink-subtle;
+  letter-spacing: 0.4px;
 }
 
 .chat-examples button {
-  @apply mr-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs text-ink transition hover:bg-cloud disabled:cursor-not-allowed disabled:opacity-50;
+  @apply mr-2 rounded-md border border-hairline bg-surface-2 px-3 py-2 text-xs text-ink transition hover:bg-surface-3 hover:border-hairline-strong disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 .table-wrap {
@@ -279,9 +332,31 @@ table {
 
 th,
 td {
-  @apply border-b border-slate-200 px-3 py-2 text-left;
+  @apply border-b border-hairline px-3 py-2 text-left;
 }
 
 th {
-  @apply bg-cloud font-semibold text-steel;
+  @apply bg-surface-2 font-medium text-ink-subtle;
+}
+
+/* Custom scrollbars to match the dark canvas */
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #23252a;
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #34343a;
+  background-clip: content-box;
 }

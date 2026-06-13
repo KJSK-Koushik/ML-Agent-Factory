@@ -16,7 +16,21 @@
       "PowerShell($deadline = \\(Get-Date\\).AddSeconds\\(180\\); do { Start-Sleep -Seconds 5; try { $r = Invoke-RestMethod \"http://localhost:8100/runs/49eb22f52d694dc9ab26ee91e27959e0\" -ErrorAction Stop; $v = $r.verdict } catch { $v = \"pending\" } } while \\($v -eq \"pending\" -and \\(Get-Date\\) -lt $deadline\\); Write-Output \"verdict: $v\")",
       "PowerShell($status = curl.exe -s -o \"$env:TEMP\\\\resub.json\" -w \"%{http_code}\" -X POST http://localhost:8100/runs -F \"problem_statement=Predict which customers will churn\" -F \"files=@D:\\\\ML-Agent-Factory\\\\data\\\\samples\\\\tmp_progress_churn.csv\"; Write-Output \"RESUBMIT AFTER FINISH STATUS: $status\"; Write-Output \"BODY: $\\(Get-Content $env:TEMP\\\\resub.json -Raw\\)\")",
       "PowerShell($deadline = \\(Get-Date\\).AddSeconds\\(180\\); do { Start-Sleep -Seconds 5; try { $r = Invoke-RestMethod \"http://localhost:8100/runs/505401225f2d43d2a1b10461097a249a\" -ErrorAction Stop; $v = $r.verdict } catch { $v = \"pending\" } } while \\($v -eq \"pending\" -and \\(Get-Date\\) -lt $deadline\\); Write-Output \"verdict: $v\")",
-      "PowerShell($first = curl.exe -s -X POST http://localhost:8100/runs -F \"problem_statement=Predict which customers will churn\" -F \"files=@D:\\\\ML-Agent-Factory\\\\data\\\\samples\\\\tmp_progress_churn.csv\"; Write-Output \"FIRST: $first\"; $status = curl.exe -s -o \"$env:TEMP\\\\dup2.json\" -w \"%{http_code}\" -X POST http://localhost:8100/runs -F \"problem_statement=Predict which customers will churn\" -F \"files=@D:\\\\ML-Agent-Factory\\\\data\\\\samples\\\\tmp_progress_churn.csv\"; Write-Output \"DUP STATUS: $status\"; Write-Output \"DUP BODY: $\\(Get-Content $env:TEMP\\\\dup2.json -Raw\\)\")"
+      "PowerShell($first = curl.exe -s -X POST http://localhost:8100/runs -F \"problem_statement=Predict which customers will churn\" -F \"files=@D:\\\\ML-Agent-Factory\\\\data\\\\samples\\\\tmp_progress_churn.csv\"; Write-Output \"FIRST: $first\"; $status = curl.exe -s -o \"$env:TEMP\\\\dup2.json\" -w \"%{http_code}\" -X POST http://localhost:8100/runs -F \"problem_statement=Predict which customers will churn\" -F \"files=@D:\\\\ML-Agent-Factory\\\\data\\\\samples\\\\tmp_progress_churn.csv\"; Write-Output \"DUP STATUS: $status\"; Write-Output \"DUP BODY: $\\(Get-Content $env:TEMP\\\\dup2.json -Raw\\)\")",
+      "Bash(.venv/Scripts/python.exe -c ' *)",
+      "Bash(.venv/Scripts/python.exe *)",
+      "Bash(./.venv/Scripts/python.exe -m pytest tests/test_validation_integrity.py -x -q)",
+      "Bash(./.venv/Scripts/python.exe -m pytest -q)",
+      "PowerShell(.\\\\scripts\\\\start_ml_factory.ps1 -Restart)",
+      "PowerShell(& D:\\\\ML-Agent-Factory\\\\scripts\\\\start_ml_factory.ps1 -Restart)",
+      "PowerShell($r = curl.exe -s -X POST http://localhost:8100/runs -F \"problem_statement=Predict which customers will churn\" -F \"files=@D:\\\\ML-Agent-Factory\\\\data\\\\samples\\\\tmp_progress_churn.csv\" | ConvertFrom-Json; $r.run_id)",
+      "PowerShell(ConvertTo-Json *)",
+      "PowerShell(& D:\\\\ML-Agent-Factory\\\\backend\\\\.venv\\\\Scripts\\\\python.exe -c \"import sqlite3; con = sqlite3.connect\\(r'D:\\\\ML-Agent-Factory\\\\runtime\\\\storage\\\\experiments.sqlite3'\\); cur = con.cursor\\(\\); cur.execute\\('select run_id, algorithm, metrics from runs order by timestamp desc limit 1'\\); print\\(cur.fetchone\\(\\)\\)\")",
+      "Read(//d/d/ML-Agent-Factory/**)",
+      "Read(//d/d/ML-Agent-Factory/frontend/**)",
+      "Bash(npm run *)",
+      "Bash(curl -s http://127.0.0.1:3100/)",
+      "Bash(curl -s http://127.0.0.1:3100/src/styles.css)"
     ]
   }
 }
